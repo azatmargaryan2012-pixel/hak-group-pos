@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="hy">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="description" content="Hak Group — շինանյութերի վաճառքի, հաճախորդների, պարտքերի և պահեստի կառավարման համակարգ։">
+  <title>Hak Group — Վաճառքի և պատվերների կառավարում</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script src="script.js" defer></script>
+</head>
+<body class="auth-locked">
+  <!-- Ադմինների անհատական մուտք -->
+  <div id="auth-root" class="auth-root" role="dialog" aria-modal="true" aria-label="Ադմինի մուտք"></div>
+  <!-- Կողային նավիգացիա -->
+  <div id="sidebar-shade" class="sidebar-shade" aria-hidden="true"></div>
+  <aside id="sidebar" class="sidebar" aria-label="Գլխավոր ընտրացանկ">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 42 42" fill="none"><path d="M7 15.4 21 7l14 8.4v15.9L21 39 7 31.3V15.4Z" fill="#F97316"/><path d="m7 15.4 14 8.1 14-8.1M21 23.5V39" stroke="white" stroke-width="2.5" stroke-linejoin="round"/><path d="m14 11.2 14 8.2" stroke="white" stroke-width="2" opacity=".75"/></svg></span>
+      <span class="brand-name">HAK <span>GROUP</span><small>ԿԱՌԱՎԱՐՄԱՆ ՀԱՄԱԿԱՐԳ</small></span>
+    </div>
+    <div class="side-section-label">ԱՇԽԱՏԱՆՔԱՅԻՆ ՏԱՐԱԾՔ</div>
+    <nav id="main-nav" class="main-nav" aria-label="Բաժիններ">
+      <button class="nav-item is-current" type="button" data-action="navigate" data-view="pos" aria-current="page"><span data-icon="layout-dashboard"></span><span>Վաճառքի վահանակ</span></button>
+      <button class="nav-item" type="button" data-action="navigate" data-view="orders"><span data-icon="receipt"></span><span>Պատվերների պատմություն</span></button>
+      <button class="nav-item" type="button" data-action="navigate" data-view="customers"><span data-icon="users"></span><span>Հաճախորդներ</span></button>
+      <button class="nav-item" type="button" data-action="navigate" data-view="debts"><span data-icon="wallet"></span><span>Պարտքերի հաշվառում</span><span id="side-debt-count" class="nav-counter">0</span></button>
+      <button class="nav-item" type="button" data-action="navigate" data-view="stock"><span data-icon="boxes"></span><span>Պահեստ և ապրանքներ</span></button>
+      <button class="nav-item" type="button" data-action="navigate" data-view="activity"><span data-icon="calendar"></span><span>Գործողությունների պատմություն</span></button>
+    </nav>
+    <div class="side-divider"></div>
+    <div class="side-section-label">ԳՈՐԾԻՔՆԵՐ</div>
+    <div class="main-nav">
+      <button class="nav-item" type="button" data-action="export-json"><span data-icon="download"></span><span>Պահուստավորել տվյալները</span></button>
+      <button class="nav-item" type="button" data-action="import-json"><span data-icon="upload"></span><span>Ներմուծել պահուստը</span></button>
+      <button class="nav-item" type="button" data-action="reset-data"><span data-icon="refresh-cw"></span><span>Վերականգնել սկզբնականը</span></button>
+    </div>
+    <div class="sidebar-foot">
+      <div class="admin-avatar">Ա</div>
+      <div class="admin-meta"><strong id="sidebar-admin-name">Ադմին</strong><span>Անհատական տվյալների տարածք</span></div><button id="logout-admin" type="button" class="logout-button" title="Դուրս գալ">Դուրս գալ</button>
+      <span class="online-dot" aria-hidden="true"></span>
+    </div>
+  </aside>
+
+  <div class="app-shell">
+    <!-- Գլխամաս -->
+    <header class="topbar">
+      <div class="topbar-start">
+        <button class="icon-button mobile-menu" type="button" data-action="toggle-menu" aria-label="Բացել ընտրացանկը"><span data-icon="menu"></span></button>
+        <div class="topbar-breadcrumb">Կառավարման համակարգ <span>/</span> <strong id="breadcrumb">Վաճառքի վահանակ</strong></div>
+      </div>
+      <div class="topbar-actions">
+        <button type="button" id="sheets-sync-status" class="sheets-status" title="Սեղմեք Google Sheets-ը կրկին համաժամեցնելու համար">Google Sheets: Ստուգվում է…</button><span id="today-date" class="date-pill"></span>
+        <span class="demo-pill"><span class="dot"></span> <span id="topbar-admin-name">Ադմին</span></span>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <div class="page-heading">
+        <div><div class="eyebrow"><span class="eyebrow-dot"></span> HAK GROUP / ADMIN POS</div><h1 id="page-title">Վաճառքի վահանակ</h1><p id="page-subtitle">Ընտրեք հաճախորդին, ավելացրեք ապրանքները և գրանցեք վաճառքը։</p></div>
+        <div class="heading-actions"><button class="button button-secondary" type="button" data-action="new-customer"><span data-icon="user-plus"></span><span>Նոր հաճախորդ</span></button><button class="button button-primary" type="button" data-action="new-product"><span data-icon="plus"></span><span>Նոր ապրանք</span></button></div>
+      </div>
+
+      <!-- Հիմնական 4 ցուցանիշները -->
+      <section id="kpi-row" class="kpi-row" aria-label="Խանութի վիճակագրություն"></section>
+
+      <!-- Վաճառք՝ նախ հաճախորդ, հետո ապրանքներ -->
+      <section id="view-pos" class="view-section" aria-label="Նոր պատվեր">
+        <section id="client-picker" class="client-picker surface-card">
+          <div class="section-heading-row">
+            <div class="section-title-wrap"><span class="step-badge">01</span><div><h2>Սկզբում ընտրեք հաճախորդին</h2><p>Ընտրած հաճախորդը կկապվի այս պատվերի հետ</p></div></div>
+            <button class="button button-light small-button" type="button" data-action="new-customer"><span data-icon="plus"></span> Նոր հաճախորդ</button>
+          </div>
+          <div class="client-search-row"><label class="search-input client-search"><span data-icon="search"></span><input id="quick-client-search" type="search" placeholder="Որոնել անունով կամ հեռախոսով…" autocomplete="off" aria-label="Որոնել հաճախորդ"></label><span class="client-help"><span data-icon="info"></span> Ընտրեք մեկ հաճախորդ</span></div>
+          <div id="client-choices" class="client-choices" aria-label="Հաճախորդների արագ ընտրություն"></div>
+        </section>
+
+        <!-- Հաճախորդ ընտրելուց հետո միայն երևացող վաճառքի էկրան -->
+        <div id="selected-customer-bar" class="selected-customer-bar hidden" aria-live="polite"></div>
+        <div class="workspace-grid" id="sales-workspace">
+          <section class="catalog-area">
+            <div class="catalog-heading"><div class="section-title-wrap"><span class="step-badge">02</span><div><h2>Ապրանքների կատալոգ</h2><p id="catalog-caption">Ընտրեք անհրաժեշտ շինանյութերը</p></div></div><span id="product-count" class="count-pill">0 ապրանք</span></div>
+            <div class="catalog-controls"><label class="search-input catalog-search"><span data-icon="search"></span><input id="product-search" type="search" placeholder="Ապրանքի անվանում կամ կոդ…" autocomplete="off" aria-label="Ապրանքի որոնում"></label><button class="button button-filter" type="button" data-action="toggle-stock-filter" id="stock-filter-button" title="Ցույց տալ միայն առկա ապրանքները"><span data-icon="sliders-horizontal"></span> <span id="stock-filter-label">Բոլոր մնացորդները</span></button></div>
+            <div id="category-chips" class="category-chips" aria-label="Ապրանքների կատեգորիաներ"></div>
+            <div id="product-grid" class="product-grid" aria-live="polite"></div>
+          </section>
+
+          <aside id="order-panel" class="order-panel surface-card" aria-label="Ընթացիկ պատվեր">
+            <div id="order-panel-content"></div>
+          </aside>
+        </div>
+        <!-- Գնման ամբողջ ընթացքում տեսանելի գումար -->
+        <div id="persistent-order-total" class="persistent-order-total hidden" aria-label="Ընթացիկ պատվերի ընդհանուր գումար">
+          <div class="persistent-total-inner">
+            <div class="persistent-total-text">
+              <span class="persistent-total-caption">Ընթացիկ պատվերի ընդհանուր գումար</span>
+              <strong id="persistent-total-amount" aria-live="polite">0 ֏</strong>
+              <small id="persistent-total-items">0 ապրանք · զեղչը ներառված է</small>
+            </div>
+            <button class="persistent-total-button" type="button" data-action="jump-to-order">Դիտել պատվերը <span aria-hidden="true">↑</span></button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Լրացուցիչ էջեր -->
+      <section id="view-orders" class="view-section hidden" aria-label="Պատվերների պատմություն">
+        <div class="panel-table surface-card">
+          <div class="list-tools"><div><h2>Բոլոր պատվերները</h2><p>Որոնեք պատվերները և տպեք կտրոնները</p></div><div class="list-controls"><label class="search-input compact-search"><span data-icon="search"></span><input id="orders-search" type="search" placeholder="Անուն կամ պատվերի համար…" aria-label="Որոնել պատվեր"></label><select id="orders-filter" class="field-select" aria-label="Վճարման կարգավիճակ"><option value="all">Բոլոր վճարումները</option><option value="paid">Ամբողջությամբ վճարված</option><option value="partial">Մասնակի վճարված</option><option value="unpaid">Չվճարված</option></select><button class="button button-secondary small-button" type="button" data-action="export-csv"><span data-icon="download"></span> CSV</button></div></div>
+          <div id="orders-list" class="responsive-table"></div>
+        </div>
+      </section>
+
+      <section id="view-customers" class="view-section hidden" aria-label="Հաճախորդների կառավարում">
+        <div class="panel-table surface-card"><div class="list-tools"><div><h2>Հաճախորդների բազա</h2><p>Կոնտակտներ, պատվերների և պարտքերի պատմություն</p></div><label class="search-input compact-search"><span data-icon="search"></span><input id="customers-search" type="search" placeholder="Որոնել հաճախորդ…" aria-label="Որոնել հաճախորդների ցանկում"></label></div><div id="customers-list" class="responsive-table"></div></div>
+      </section>
+
+      <!-- Յուրաքանչյուր հաճախորդի առանձին աշխատանքային էջ -->
+      <section id="view-customer-profile" class="view-section hidden" aria-label="Հաճախորդի պատվերները">
+        <div id="customer-profile-content"></div>
+      </section>
+
+      <section id="view-debts" class="view-section hidden" aria-label="Պարտքերի հաշվառում">
+        <div id="debt-summary" class="debt-summary"></div>
+        <div class="panel-table surface-card"><div class="list-tools"><div><h2>Պարտք ունեցող հաճախորդներ</h2><p>Գրանցեք մասնակի կամ ամբողջական մարումներ</p></div><label class="search-input compact-search"><span data-icon="search"></span><input id="debts-search" type="search" placeholder="Որոնել պարտքերով հաճախորդ…" aria-label="Որոնել պարտքերը"></label></div><div id="debts-list" class="responsive-table"></div></div>
+      </section>
+
+      <section id="view-stock" class="view-section hidden" aria-label="Պահեստի կառավարում">
+        <div class="panel-table surface-card"><div class="list-tools"><div><h2>Պահեստի ապրանքներ</h2><p>Տեսեք մնացորդները, խմբագրեք և համալրեք պահեստը</p></div><div class="list-controls"><label class="search-input compact-search"><span data-icon="search"></span><input id="stock-search" type="search" placeholder="Որոնել ապրանք…" aria-label="Որոնել պահեստում"></label><select id="inventory-filter" class="field-select" aria-label="Մնացորդների ցուցադրում"><option value="all">Բոլոր ապրանքները</option><option value="low">Վերջացող</option><option value="out">Սպառված</option></select></div></div><div id="stock-list" class="responsive-table"></div></div>
+      </section>
+
+      <section id="view-activity" class="view-section hidden" aria-label="Գործողությունների պատմություն">
+        <div class="panel-table surface-card">
+          <div class="list-tools"><div><h2>Գործողությունների պատմություն</h2><p>Ամիս, օր, տարի և ժամ․ փոփոխությունները գրանցվում են ըստ ադմինի</p></div><div class="list-controls"><label class="activity-month-label">Ընտրել ամիս <input id="activity-month" type="month" aria-label="Գործողությունների ամիս"></label><button class="button button-secondary small-button" type="button" data-action="activity-clear-filter">Բոլոր ամիսները</button></div></div>
+          <div id="activity-summary" class="activity-summary"></div>
+          <div id="activity-list" class="activity-list"></div>
+        </div>
+      </section>
+
+      <footer class="main-footer"><span>© Hak Group · Շինանյութերի ներքին կառավարման համակարգ</span><span>Տվյալները պահվում են բրաուզերում և Google Sheets-ում՝ կապը կարգավորելուց հետո</span></footer>
+    </main>
+  </div>
+
+  <!-- Պատուհանները ստեղծվում են JavaScript-ով -->
+  <div id="modal-root" class="modal-root"></div>
+  <div id="toast-root" class="toast-root" role="status" aria-live="polite"></div>
+  <button id="mobile-order-shortcut" class="mobile-order-shortcut hidden" type="button" data-action="jump-to-order"><span data-icon="shopping-cart"></span><span>Պատվերի զամբյուղ</span><strong id="mobile-order-count">0</strong></button>
+  <input id="backup-file-input" type="file" accept=".json,application/json" hidden>
+</body>
+</html>
