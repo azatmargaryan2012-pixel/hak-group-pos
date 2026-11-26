@@ -1,0 +1,2888 @@
+/* ================================================================
+   Hak Group POS — մաքուր JavaScript, առանց framework-ների
+   Տվյալները պահվում են localStorage-ում. ցուցադրական համակարգ է։
+   ================================================================ */
+(() => {
+  "use strict";
+
+  // Յուրաքանչյուր ադմինի տվյալները պահվում են իր սեփական անվանատարածքում։
+  const ACCOUNTS_KEY = "buildmart_pos_accounts_v2";
+  let STORAGE_KEY = null;
+  let signedInAdmin = null;
+  const adminStorageKey = (id) => `buildmart_pos_data_v2_${id}`;
+
+  const CATEGORIES = [
+    "Ցեմենտ և խառնուրդներ",
+    "Էլեկտրագործիքներ",
+    "Թիթեղներ",
+    "Ներկեր",
+    "Խողովակներ",
+    "Ամրակներ",
+    "Մետաղներ",
+    "Աղյուս և բլոկ",
+    "Սալիկներ",
+    "Մեկուսացում",
+    "Էլեկտրական նյութեր",
+    "Այլ",
+  ];
+  // Իրական լուսանկարներ Wikimedia Commons-ից։ Պահպանված վերբեռնած լուսանկարները չենք փոխում։
+  const PRODUCT_PHOTOS = {
+    p01: "https://commons.wikimedia.org/wiki/Special:Redirect/file/Portland%20Cement%20Bags.jpg?width=640",
+    p02: "https://commons.wikimedia.org/wiki/Special:Redirect/file/Hammer%20drill-1.jpg?width=640",
+    p03: "https://commons.wikimedia.org/wiki/Special:Redirect/file/Dry%20wall.jpg?width=640",
+    p04: "https://commons.wikimedia.org/wiki/Special:Redirect/file/Paint%20bucket%20and%20brush.jpg?width=640",
+    p05: "https://commons.wikimedia.org/wiki/Special:Redirect/file/UPVC%20pipe%20and%20fitting.jpg?width=640",
+    p06: "https://commons.wikimedia.org/wiki/Special:Redirect/file/Various%20Screws%20and%20Anchors%20%2851942422426%29.jpg?width=640",
+    p07: "https://commons.wikimedia.org/wiki/Special:Redirect/file/Cement%20bags.jpg?width=640",
+    p08: "https://commons.wikimedia.org/wiki/Special:Redirect/file/Betonstahl.jpg?width=640",
+    p09: "https://commons.wikimedia.org/wiki/Special:Redirect/file/Red%20Brick%20Wall%20and%20Stacked%20Bricks.jpg?width=640",
+    p10: "https://commons.wikimedia.org/wiki/Special:Redirect/file/Construction%20tiles.JPG?width=640",
+    p11: "https://commons.wikimedia.org/wiki/Special:Redirect/file/Rockwool%20Insulation.jpg?width=640",
+    p12: "https://commons.wikimedia.org/wiki/Special:Redirect/file/White%20primer%20bucket.jpg?width=640",
+    p13: "https://commons.wikimedia.org/wiki/Special:Redirect/file/Wooden%20electric%20wire%20coil.jpg?width=640",
+    p14: "https://commons.wikimedia.org/wiki/Special:Redirect/file/Steel%20studs1.jpg?width=640",
+    p15: "https://commons.wikimedia.org/wiki/Special:Redirect/file/Silicone%20sealant.jpg?width=640",
+    p16: "https://commons.wikimedia.org/wiki/Special:Redirect/file/Sand%20Pile.jpg?width=640",
+  };
+  const UNITS = [
+    "հատ",
+    "պարկ",
+    "մետր",
+    "կգ",
+    "լիտր",
+    "տուփ",
+    "գլան",
+    "մ²",
+    "մ³",
+  ];
+  const moneyFormat = new Intl.NumberFormat("en-US", {
+    maximumFractionDigits: 0,
+  });
+  const $ = (id) => document.getElementById(id);
+  const esc = (value) =>
+    String(value ?? "").replace(
+      /[&<>"']/g,
+      (c) =>
+        ({
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#39;",
+        })[c],
+    );
+  const money = (value) =>
+    `${moneyFormat.format(Math.round(Number(value) || 0)).replace(/,/g, " ")} ֏`;
+  const num = (value) =>
+    moneyFormat.format(Math.round(Number(value) || 0)).replace(/,/g, " ");
+  const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
+  const deepCopy = (value) => JSON.parse(JSON.stringify(value));
+  const makeId = (prefix) =>
+    `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  // Ամիսները ձեռքով ենք ձևաչափում, որպեսզի հայերենը պահպանվի նաև
+  // այն բրաուզերներում, որտեղ hy-AM locale-ը հասանելի չէ։
+  const ARMENIAN_MONTHS = [
+    "հունվարի",
+    "փետրվարի",
+    "մարտի",
+    "ապրիլի",
+    "մայիսի",
+    "հունիսի",
+    "հուլիսի",
+    "օգոստոսի",
+    "սեպտեմբերի",
+    "հոկտեմբերի",
+    "նոյեմբերի",
+    "դեկտեմբերի",
+  ];
+  const armenianDate = (value, withTime = false) => {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "Ամսաթիվ նշված չէ";
+    const day = date.getDate(),
+      month = ARMENIAN_MONTHS[date.getMonth()],
+      year = date.getFullYear();
+    const base = `${day} ${month}, ${year}`;
+    return withTime
+      ? `${base} · ${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`
+      : base;
+  };
+  const dateFormat = (value) => armenianDate(value, true);
+  const shortDate = (value) => armenianDate(value, false);
+  const todayMatch = (value) =>
+    new Date(value).toDateString() === new Date().toDateString();
+  const ago = (dayCount) =>
+    new Date(Date.now() - dayCount * 86400000).toISOString();
+  const initials = (name) =>
+    String(name || "Հ")
+      .replace(/[«»"']/g, "")
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((x) => x[0] || "")
+      .join("")
+      .toUpperCase();
+
+  // Սեփական SVG պատկերակներ. ինտերնետային գրադարան պետք չէ։
+  const paths = {
+    "layout-dashboard":
+      '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+    receipt:
+      '<path d="M4 3h16v18l-4-2-4 2-4-2-4 2V3Z"/><path d="M8 8h8M8 12h8M8 16h5"/>',
+    users:
+      '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+    wallet:
+      '<rect x="3" y="6" width="18" height="15" rx="2"/><path d="M3 10h18M16 15h2M6 6V4a2 2 0 0 1 2-2h10"/>',
+    boxes:
+      '<path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9M8 5.25l8 4.5"/>',
+    download: '<path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v4h16v-4"/>',
+    upload: '<path d="M12 16V4m0 0 4 4m-4-4-4 4M4 17v4h16v-4"/>',
+    "refresh-cw":
+      '<path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.5 9a7 7 0 0 1 12.9-2L20 12M4 12l1.6 5A7 7 0 0 0 18.5 15"/>',
+    menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+    "user-plus":
+      '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M20 8v6m-3-3h6"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    minus: '<path d="M5 12h14"/>',
+    search: '<circle cx="10.7" cy="10.7" r="6.7"/><path d="m16 16 5 5"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+    check: '<path d="m5 12 4 4L19 6"/>',
+    "check-circle": '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
+    x: '<path d="M18 6 6 18M6 6l12 12"/>',
+    trash: '<path d="M3 6h18M8 6V4h8v2M6 6l1 15h10l1-15M10 10v7M14 10v7"/>',
+    eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+    "shopping-cart":
+      '<circle cx="9" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2 3h2l2.5 13h13l2-9H5"/>',
+    "sliders-horizontal":
+      '<path d="M4 7h8M16 7h4M4 17h4M12 17h8"/><circle cx="14" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
+    "credit-card":
+      '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 3"/>',
+    "alert-triangle":
+      '<path d="m12 3 10 18H2L12 3Z"/><path d="M12 9v5M12 17h.01"/>',
+    package:
+      '<path d="m3 7 9-5 9 5v10l-9 5-9-5V7Z"/><path d="m3 7 9 5 9-5M12 12v10"/>',
+    "trending-up": '<path d="m3 17 6-6 4 4 8-8M15 7h6v6"/>',
+    "arrow-right": '<path d="M4 12h16m-6-6 6 6-6 6"/>',
+    "arrow-left": '<path d="M20 12H4m6-6-6 6 6 6"/>',
+    printer:
+      '<path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 15h12v6H6zM17 12h1"/>',
+    edit: '<path d="M12 20h9M3 17l1 4 4-1L20 8l-5-5L3 17Z"/>',
+    phone:
+      '<path d="M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2ZM11 18h2"/>',
+    "map-pin":
+      '<path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',
+    image:
+      '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m21 16-5-5-10 10"/>',
+    "file-text":
+      '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Z"/><path d="M14 2v6h6M8 13h8M8 17h8"/>',
+    building:
+      '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 7h1M14 7h1M9 12h1M14 12h1M10 21v-5h4v5"/>',
+    calendar:
+      '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18"/>',
+    save: '<path d="M4 3h14l3 3v15H3V3h1Z"/><path d="M7 3v6h10V3M7 21v-8h10v8"/>',
+    "badge-percent":
+      '<path d="M11 3h2l2 2 3-.1 1 3 2 2-1 3 1 3-2 2-1 3-3-.1-2 2h-2l-2-2-3 .1-1-3-2-2 1-3-1-3 2-2 1-3 3 .1 2-2Z"/><path d="m8 16 8-8M8 8h.01M16 16h.01"/>',
+    "chevron-down": '<path d="m6 9 6 6 6-6"/>',
+    "rotate-ccw": '<path d="M3 11a9 9 0 1 0 3-6M3 3v6h6"/>',
+    "shield-check":
+      '<path d="m12 2 8 4v6c0 5-3.3 8.2-8 10-4.7-1.8-8-5-8-10V6l8-4Z"/><path d="m8.5 12 2.4 2.4L16 9"/>',
+    "circle-help":
+      '<circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 0 1 6 0c0 2-3 2-3 5M12 17h.01"/>',
+    layers:
+      '<path d="m12 2 10 6-10 6L2 8l10-6ZM2 12l10 6 10-6M2 16l10 6 10-6"/>',
+  };
+  function icon(name, size = 20) {
+    return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || paths.package}</svg>`;
+  }
+  document.querySelectorAll("[data-icon]").forEach((el) => {
+    el.innerHTML = icon(el.dataset.icon);
+  });
+
+  // Ցուցադրական ապրանքներ։ Գներն ու մնացորդները օրինակներ են։
+  const rawProducts = [
+    [
+      "p01",
+      "Ցեմենտ M500 · 50 կգ",
+      "Ցեմենտ և խառնուրդներ",
+      3500,
+      "պարկ",
+      84,
+      18,
+      "CM-500",
+      "Ամուր պորտլանդցեմենտ՝ բետոնի և շինարարական խառնուրդների համար։",
+      { Դաս: "M500", Քաշ: "50 կգ", Կիրառում: "Բետոն, հիմքեր" },
+    ],
+    [
+      "p02",
+      "Պերֆորատոր Bosch GBH",
+      "Էլեկտրագործիքներ",
+      84500,
+      "հատ",
+      7,
+      3,
+      "TL-102",
+      "Հարվածային պերֆորատոր՝ բետոնի, աղյուսի և քարի հորատման համար։",
+      { Հզորություն: "800 Վտ", Ամրակ: "SDS-plus", Ռեժիմ: "3 ռեժիմ" },
+    ],
+    [
+      "p03",
+      "Գիպսակարտոն 12.5 մմ",
+      "Թիթեղներ",
+      4900,
+      "հատ",
+      46,
+      12,
+      "BR-205",
+      "Պատի և առաստաղի հարթեցման գիպսակարտոնե թիթեղ։",
+      { Չափս: "1200 × 2500 մմ", Հաստություն: "12.5 մմ", Տեսակ: "Ստանդարտ" },
+    ],
+    [
+      "p04",
+      "Ներքին ներկ · 10 լ",
+      "Ներկեր",
+      12900,
+      "հատ",
+      27,
+      8,
+      "PT-310",
+      "Ջրային հիմքով ներկ ներքին հարդարման աշխատանքների համար։",
+      { Ծավալ: "10 լիտր", Գույն: "Սպիտակ", Մակերես: "Ներքին պատեր" },
+    ],
+    [
+      "p05",
+      "PVC խողովակ Ø 25 մմ",
+      "Խողովակներ",
+      1950,
+      "մետր",
+      92,
+      20,
+      "PP-425",
+      "Պոլիպրոպիլենային խողովակ՝ ջրամատակարարման համակարգի համար։",
+      { Տրամագիծ: "25 մմ", Նյութ: "PPR", Նպատակ: "Ջրամատակարարում" },
+    ],
+    [
+      "p06",
+      "Պտուտակներ 4×50 մմ",
+      "Ամրակներ",
+      4300,
+      "տուփ",
+      13,
+      15,
+      "FX-529",
+      "Համընդհանուր պտուտակների փաթեթ՝ փայտե և մետաղական աշխատանքների համար։",
+      { Չափս: "4 × 50 մմ", Փաթեթ: "500 հատ", Ծածկույթ: "Ցինկապատ" },
+    ],
+    [
+      "p07",
+      "Սալիկի սոսինձ · 25 կգ",
+      "Ցեմենտ և խառնուրդներ",
+      3600,
+      "պարկ",
+      37,
+      10,
+      "AD-632",
+      "Կերամիկական սալիկների ամրացման բարձր կպչունությամբ խառնուրդ։",
+      { Քաշ: "25 կգ", Տեսակ: "Ցեմենտային", Կիրառում: "Սալիկապատում" },
+    ],
+    [
+      "p08",
+      "Արմատուրա Ø 12 մմ",
+      "Մետաղներ",
+      780,
+      "մետր",
+      180,
+      30,
+      "MT-710",
+      "Պողպատե ամրան՝ բետոնե կառուցվածքների ամրացման համար։",
+      { Տրամագիծ: "12 մմ", Նյութ: "Պողպատ", Տեսակ: "Ռիբավոր" },
+    ],
+    [
+      "p09",
+      "Կարմիր շինարարական աղյուս",
+      "Աղյուս և բլոկ",
+      180,
+      "հատ",
+      1240,
+      120,
+      "BK-814",
+      "Թրծված կարմիր աղյուս՝ միջնապատերի և պատերի կառուցման համար։",
+      { Գույն: "Կարմիր", Տեսակ: "Կերամիկական", Կիրառում: "Պատեր" },
+    ],
+    [
+      "p10",
+      "Կերամիկական սալիկ 60×60",
+      "Սալիկներ",
+      6900,
+      "մ²",
+      56,
+      12,
+      "TL-909",
+      "Դիմացկուն հատակի սալիկ՝ բնական քարի տեսքով։",
+      { Չափս: "60 × 60 սմ", Մակերես: "Մատ", Կիրառում: "Հատակ" },
+    ],
+    [
+      "p11",
+      "Քարե բամբակ · 5 սմ",
+      "Մեկուսացում",
+      5800,
+      "մ²",
+      9,
+      12,
+      "IN-113",
+      "Ջերմա և ձայնամեկուսացնող քարե բամբակ՝ պատերի և տանիքների համար։",
+      {
+        Հաստություն: "50 մմ",
+        Նյութ: "Քարե բամբակ",
+        Կիրառում: "Ջերմամեկուսացում",
+      },
+    ],
+    [
+      "p12",
+      "Խորը ներթափանցման գրունտ",
+      "Ներկեր",
+      7900,
+      "հատ",
+      19,
+      6,
+      "PT-215",
+      "Մակերեսների նախապատրաստման գրունտ՝ ներկելուց առաջ։",
+      { Ծավալ: "10 լիտր", Հիմք: "Ջրային", Կիրառում: "Պատեր, առաստաղներ" },
+    ],
+    [
+      "p13",
+      "Էլեկտրական մալուխ 3×2.5",
+      "Էլեկտրական նյութեր",
+      650,
+      "մետր",
+      230,
+      40,
+      "EL-416",
+      "Պղնձե էլեկտրական մալուխ բնակելի և առևտրային տեղադրման համար։",
+      { Երակներ: "3", Հատույթ: "2.5 մմ²", Նյութ: "Պղինձ" },
+    ],
+    [
+      "p14",
+      "Մետաղական պրոֆիլ UD 27",
+      "Մետաղներ",
+      1450,
+      "հատ",
+      62,
+      20,
+      "MT-519",
+      "Գիպսակարտոնի կառուցվածքների ուղղորդող պրոֆիլ։",
+      { Երկարություն: "3 մ", Տեսակ: "UD 27", Նյութ: "Ցինկապատ մետաղ" },
+    ],
+    [
+      "p15",
+      "Սիլիկոնային հերմետիկ",
+      "Այլ",
+      2400,
+      "հատ",
+      0,
+      10,
+      "SL-615",
+      "Խոնավադիմացկուն հերմետիկ՝ ճեղքերի և միացումների համար։",
+      { Ծավալ: "280 մլ", Գույն: "Թափանցիկ", Հատկություն: "Խոնավադիմացկուն" },
+    ],
+    [
+      "p16",
+      "Լվացված ավազ · 1 մ³",
+      "Ցեմենտ և խառնուրդներ",
+      12500,
+      "մ³",
+      24,
+      6,
+      "GR-720",
+      "Մաքուր լվացված շինարարական ավազ՝ շաղախների և բետոնի համար։",
+      { Միավոր: "1 մ³", Տեսակ: "Լվացված", Կիրառում: "Շաղախ, բետոն" },
+    ],
+  ];
+  function freshState() {
+    const products = rawProducts.map((p) => ({
+      id: p[0],
+      name: p[1],
+      category: p[2],
+      price: p[3],
+      unit: p[4],
+      stock: p[5],
+      minStock: p[6],
+      sku: p[7],
+      description: p[8],
+      specs: p[9],
+      image: PRODUCT_PHOTOS[p[0]] || `assets/products/${p[0]}.svg`,
+    }));
+    const customers = [
+      {
+        id: "c01",
+        name: "Արմեն Սարգսյան",
+        kind: "Վարպետ",
+        phone: "+374 91 123 456",
+        address: "Երևան, Կոմիտասի պող.",
+        discount: 3,
+        note: "Մշտական հաճախորդ",
+      },
+      {
+        id: "c02",
+        name: "«ՇինԳրուպ» ՍՊԸ",
+        kind: "Կազմակերպություն",
+        phone: "+374 10 456 789",
+        address: "Երևան, Արշակունյաց պող.",
+        discount: 5,
+        note: "Մեծածախ պատվերներ",
+      },
+      {
+        id: "c03",
+        name: "Կարեն Պետրոսյան",
+        kind: "Ֆիզիկական անձ",
+        phone: "+374 99 252 525",
+        address: "Երևան, Նոր Նորք",
+        discount: 0,
+        note: "",
+      },
+      {
+        id: "c04",
+        name: "Դավիթ Հակոբյան",
+        kind: "Վարպետ",
+        phone: "+374 93 555 101",
+        address: "Երևան, Աջափնյակ",
+        discount: 2,
+        note: "",
+      },
+      {
+        id: "c05",
+        name: "Լիլիթ Մկրտչյան",
+        kind: "Ֆիզիկական անձ",
+        phone: "+374 95 880 270",
+        address: "Երևան, Արաբկիր",
+        discount: 0,
+        note: "",
+      },
+    ];
+    const sample = (
+      id,
+      customerId,
+      items,
+      days,
+      discount,
+      paidAtOrder,
+      payments = [],
+    ) => {
+      const rows = items.map(([pId, qty]) => {
+        const p = products.find((x) => x.id === pId);
+        return {
+          productId: pId,
+          name: p.name,
+          sku: p.sku,
+          qty,
+          unit: p.unit,
+          unitPrice: p.price,
+        };
+      });
+      const subtotal = rows.reduce((sum, x) => sum + x.qty * x.unitPrice, 0);
+      const discountAmount = Math.round((subtotal * discount) / 100);
+      return {
+        id,
+        customerId,
+        items: rows,
+        subtotal,
+        discountPct: discount,
+        discountAmount,
+        total: subtotal - discountAmount,
+        paidAtOrder,
+        payments,
+        createdAt: ago(days),
+        note: "",
+        paymentMode:
+          paidAtOrder < subtotal - discountAmount ? "credit" : "paid",
+      };
+    };
+    const orders = [
+      sample(
+        "BM-1001",
+        "c01",
+        [
+          ["p01", 12],
+          ["p09", 100],
+        ],
+        0,
+        0,
+        20000,
+      ),
+      sample(
+        "BM-1002",
+        "c02",
+        [
+          ["p04", 4],
+          ["p05", 10],
+        ],
+        1,
+        0,
+        71100,
+      ),
+      sample(
+        "BM-1003",
+        "c03",
+        [
+          ["p03", 5],
+          ["p06", 2],
+        ],
+        3,
+        5,
+        10000,
+        [
+          {
+            id: "pay-demo-1",
+            amount: 5000,
+            date: ago(2),
+            note: "Կանխիկ մարում",
+          },
+        ],
+      ),
+    ];
+    return {
+      version: 1,
+      products,
+      customers,
+      orders,
+      drafts: {},
+      activeCustomerId: null,
+      stockMovements: [],
+      activities: [],
+    };
+  }
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return freshState();
+      const loaded = JSON.parse(raw);
+      if (
+        loaded.version !== 1 ||
+        !Array.isArray(loaded.products) ||
+        !Array.isArray(loaded.customers) ||
+        !Array.isArray(loaded.orders)
+      )
+        throw new Error("Սխալ տվյալների կառուցվածք");
+      // Նախկին պահված ցուցադրական SVG-ները փոխում ենք իրական լուսանկարներով։
+      // Օգտատիրոջ կողմից վերբեռնված պատկերները պահպանում ենք անփոփոխ։
+      for (const p of loaded.products) {
+        if (PRODUCT_PHOTOS[p.id] && p.image === `assets/products/${p.id}.svg`)
+          p.image = PRODUCT_PHOTOS[p.id];
+      }
+      return {
+        ...freshState(),
+        ...loaded,
+        activities: Array.isArray(loaded.activities)?loaded.activities:[],
+        drafts:
+          loaded.drafts && typeof loaded.drafts === "object"
+            ? loaded.drafts
+            : {},
+      };
+    } catch (e) {
+      console.warn("Hak Group: պահպանված տվյալները հնարավոր չէ կարդալ:", e);
+      return freshState();
+    }
+  }
+  let state = null; // Մինչև ճիշտ կոդի մուտքագրումը տվյալներ չենք բեռնում։
+  const ui = {
+    profileCustomerId: null,
+    posStage: "choose",
+    view: "pos",
+    clientQuery: "",
+    productQuery: "",
+    category: "all",
+    stockOnly: false,
+    ordersQuery: "",
+    ordersFilter: "all",
+    customersQuery: "",
+    debtsQuery: "",
+    inventoryQuery: "",
+    inventoryFilter: "all",
+    modalKind: null,
+    modalProductId: null,
+    modalQty: 1,
+    productImage: null,
+    pendingImport: null,
+    activityMonth: "",
+  };
+  let previousFocus = null;
+  let toastTimer = 0;
+
+  function productBy(id) {
+    return state.products.find((x) => x.id === id);
+  }
+  function clientBy(id) {
+    return state.customers.find((x) => x.id === id);
+  }
+  function customerOrders(id) {
+    return state.orders
+      .filter((x) => x.customerId === id)
+      .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  }
+  const methodLabel = (value) =>
+    value === "transfer"
+      ? "Փոխանցում"
+      : value === "cash"
+        ? "Կանխիկ"
+        : "Նշված չէ";
+  function paidAmount(order) {
+    return Math.min(
+      order.total,
+      Math.max(
+        0,
+        (Number(order.paidAtOrder) || 0) +
+          (order.payments || []).reduce(
+            (sum, p) => sum + Number(p.amount || 0),
+            0,
+          ),
+      ),
+    );
+  }
+  function orderDebt(order) {
+    return Math.max(0, order.total - paidAmount(order));
+  }
+  function clientDebt(id) {
+    return state.orders
+      .filter((o) => o.customerId === id)
+      .reduce((sum, o) => sum + orderDebt(o), 0);
+  }
+  function clientSpent(id) {
+    return state.orders
+      .filter((o) => o.customerId === id)
+      .reduce((sum, o) => sum + Number(o.total || 0), 0);
+  }
+  function totalDebt() {
+    return state.orders.reduce((sum, o) => sum + orderDebt(o), 0);
+  }
+  function paymentState(order) {
+    return orderDebt(order) === 0
+      ? "paid"
+      : paidAmount(order) > 0
+        ? "partial"
+        : "unpaid";
+  }
+  function paymentBadge(order) {
+    const s = paymentState(order);
+    return `<span class="status-pill ${s === "paid" ? "ok" : s === "partial" ? "warn" : "bad"}">${s === "paid" ? "Վճարված" : s === "partial" ? "Մասնակի վճարված" : "Պարտքով"}</span>`;
+  }
+  function stockKind(p) {
+    return p.stock <= 0 ? "out" : p.stock <= p.minStock ? "low" : "ok";
+  }
+  function stockBadge(p) {
+    const k = stockKind(p);
+    return `<span class="status-pill ${k === "ok" ? "ok" : k === "low" ? "warn" : "bad"}">${k === "ok" ? "Առկա" : k === "low" ? "Վերջանում է" : "Սպառված"}</span>`;
+  }
+  function safeImg(src) {
+    const s = String(src || "");
+    return /^assets\/products\/[a-z0-9-]+\.svg$/.test(s) ||
+      /^https:\/\/commons\.wikimedia\.org\/wiki\/Special:Redirect\/file\/[A-Za-z0-9%._-]+\?width=640$/.test(
+        s,
+      ) ||
+      /^data:image\/(jpeg|png|webp);base64,[a-z0-9+/=]+$/i.test(s)
+      ? s
+      : "assets/products/placeholder.svg";
+  }
+  function imageTag(product, cls = "", lazy = true) {
+    return `<img class="${cls}" src="${esc(safeImg(product.image))}" alt="${esc(product.name)}" onerror="this.onerror=null;this.src='assets/products/placeholder.svg'" ${lazy ? 'loading="lazy"' : ""}>`;
+  }
+  function normalizeQuery(q) {
+    return String(q || "")
+      .trim()
+      .toLocaleLowerCase("hy-AM");
+  }
+  function getDraft(id = state.activeCustomerId) {
+    const c = clientBy(id);
+    return (
+      state.drafts[id] || {
+        items: [],
+        discount: c?.discount || 0,
+        mode: "paid",
+        paid: 0,
+        paymentMethod: "cash",
+        note: "",
+      }
+    );
+  }
+  function ensureDraft(id = state.activeCustomerId) {
+    if (!state.drafts[id]) state.drafts[id] = getDraft(id);
+    return state.drafts[id];
+  }
+  function draftDetails(draft) {
+    const items = (draft.items || [])
+      .map((item) => ({ ...item, product: productBy(item.productId) }))
+      .filter((item) => item.product);
+    const subtotal = items.reduce((sum, x) => sum + x.qty * x.product.price, 0);
+    const discountPct = clamp(Number(draft.discount) || 0, 0, 100);
+    const discountAmount = Math.round((subtotal * discountPct) / 100);
+    const total = subtotal - discountAmount;
+    const paid = total; // Պատվերի գրանցումը վճարված է. պարտքը ձևակերպվում է միայն առանձին բաժնում։
+    return {
+      items,
+      subtotal,
+      discountPct,
+      discountAmount,
+      total,
+      paid,
+      debt: total - paid,
+    };
+  }
+  // Google Sheets համաժամեցումը կատարվում է տեղային Node.js միջնորդով։
+  // Ամբողջ տվյալները ուղարկվում են նույն ադմինի առանձին Google Sheets ներդիրներ։
+  let sheetsEnabled = false;
+  let syncTimer = null;
+  let syncBusy = false;
+  let syncDirty = false;
+  let syncStatus = "Չմիացված";
+
+  function setSheetsStatus(label, kind = "idle") {
+    syncStatus = label;
+    const el = document.getElementById("sheets-sync-status");
+    if (el) {
+      el.textContent = `Google Sheets: ${label}`;
+      el.dataset.status = kind;
+    }
+  }
+  async function checkSheets() {
+    try {
+      const res = await fetch("/api/sheets/status", { cache: "no-store" });
+      const data = await res.json();
+      sheetsEnabled = Boolean(data.configured);
+      setSheetsStatus(
+        sheetsEnabled ? "Պատրաստ է" : "Կարգավորված չէ",
+        sheetsEnabled ? "ready" : "idle",
+      );
+    } catch (_) {
+      sheetsEnabled = false;
+      setSheetsStatus("Սերվերը հասանելի չէ", "error");
+    }
+  }
+  function scheduleSheetsSync() {
+    if (!signedInAdmin || !state || !sheetsEnabled) return;
+    syncDirty = true;
+    clearTimeout(syncTimer);
+    setSheetsStatus("Փոփոխությունները սպասում են", "waiting");
+    syncTimer = setTimeout(syncToSheets, 1100);
+  }
+  async function syncToSheets() {
+    if (!signedInAdmin || !state || !sheetsEnabled || syncBusy || !syncDirty)
+      return;
+    syncBusy = true;
+    syncDirty = false;
+    const account = signedInAdmin.id;
+    const snapshot = JSON.stringify({ adminId: account, state });
+    setSheetsStatus("Համաժամեցվում է…", "waiting");
+    try {
+      const response = await fetch("/api/sheets/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: snapshot,
+      });
+      const data = await response.json();
+      if (!response.ok || data.ok !== true)
+        throw Error(data.error || "Սխալ պատասխան");
+      if (signedInAdmin?.id === account)
+        setSheetsStatus("Պահպանված է", "ready");
+    } catch (error) {
+      console.warn("Sheets sync:", error);
+      if (signedInAdmin?.id === account) {
+        syncDirty = true;
+        setSheetsStatus("Սխալ՝ սեղմեք կրկին", "error");
+      }
+    } finally {
+      syncBusy = false;
+      if (syncDirty && signedInAdmin?.id === account) {
+        // Սխալի դեպքում առանց անվերջ ցիկլի, հաջորդ ձեռքով սեղմելու դեպքում կփորձի կրկին։
+        const el = document.getElementById("sheets-sync-status");
+        if (el?.dataset.status !== "error")
+          syncTimer = setTimeout(syncToSheets, 1200);
+      }
+    }
+  }
+  document
+    .getElementById("sheets-sync-status")
+    ?.addEventListener("click", () => {
+      if (!sheetsEnabled) {
+        checkSheets();
+        return;
+      }
+      syncDirty = true;
+      syncToSheets();
+    });
+  checkSheets();
+
+
+
+  // Հին գրառումների իրական ամսաթիվը հնարավոր չէ վերականգնել։
+  const recordDate = value => value ? dateFormat(value) : 'Նախկին գրառում · ամսաթիվը հայտնի չէ';
+  function activityDiff(before, after, when) {
+    const rows = [];
+    function log(label, detail, type='other') { rows.push({id:makeId('act'),at:when,admin:signedInAdmin?.name || signedInAdmin?.id || 'Ադմին',label,detail,type}); }
+    function compare(key, name, category) {
+      const oldMap=new Map((before[key]||[]).map(x=>[x.id,x]));
+      const newMap=new Map((after[key]||[]).map(x=>[x.id,x]));
+      for(const [id,item] of newMap) {
+        const old=oldMap.get(id);
+        if(!old) { item.createdAt ||= when; item.updatedAt=when; log(`${category} ավելացվեց`,item[name]||id,key); }
+        else if(JSON.stringify({...old,updatedAt:null})!==JSON.stringify({...item,updatedAt:null})) {
+          item.updatedAt=when;
+          log(`${category} փոփոխվեց`,item[name]||id,key);
+        }
+      }
+      for(const [id,item] of oldMap) if(!newMap.has(id))log(`${category} ջնջվեց`,item[name]||id,key);
+    }
+    compare('products','name','Ապրանք');
+    compare('customers','name','Հաճախորդ');
+    const oldOrders=new Map((before.orders||[]).map(o=>[o.id,o]));
+    const newOrders=new Map((after.orders||[]).map(o=>[o.id,o]));
+    for(const [id,o] of newOrders) {
+      const old=oldOrders.get(id);
+      const customer=after.customers.find(c=>c.id===o.customerId)?.name || before.customers.find(c=>c.id===o.customerId)?.name || 'Հաճախորդ';
+      if(!old){o.updatedAt=when;log('Պատվեր գրանցվեց',`${id} · ${customer} · ${money(o.total)}`,'orders');}
+      else if(JSON.stringify({...old,updatedAt:null})!==JSON.stringify({...o,updatedAt:null})) {
+        o.updatedAt=when;
+        const paidNow=(o.payments||[]).length>(old.payments||[]).length;
+        const changedDelivery=o.items.find((it,i)=>it.deliveryStatus!==old.items[i]?.deliveryStatus);
+        const deliveryChanged=!!changedDelivery;
+        log(paidNow?'Պարտքի մարում':deliveryChanged?'Առաքման կարգավիճակ փոխվեց':'Պատվեր փոփոխվեց',`${id} · ${customer} · ${money(o.total)}${deliveryChanged?' · '+changedDelivery.name+'՝ '+(changedDelivery.deliveryStatus==='arrived'?'Հասած':'Ճանապարհին'):''}`,'orders');
+      }
+    }
+    for(const [id] of oldOrders) if(!newOrders.has(id)) log('Պատվեր ջնջվեց',id,'orders');
+    // Պահեստի գործարքները առանձին գրանցվում են, նույնիսկ երբ պատվերի քանակն է փոխվել։
+    const oldMoves=new Set((before.stockMovements||[]).map(x=>x.id));
+    for(const m of after.stockMovements||[]) if(!oldMoves.has(m.id)) {
+      const p=after.products.find(x=>x.id===m.productId)||before.products.find(x=>x.id===m.productId);
+      log('Պահեստի շարժ',`${p?.name||m.productId} · ${m.amount>0?'+':''}${m.amount} · ${m.reason||''}`,'stock');
+    }
+    return rows;
+  }
+  document.getElementById('activity-month')?.addEventListener('change',event=>{ui.activityMonth=event.target.value;renderActivity();});
+  document.addEventListener('click',event=>{if(event.target.closest('[data-action="activity-clear-filter"]')){ui.activityMonth='';const el=$('activity-month');if(el)el.value='';renderActivity();}});
+  function renderActivity() {
+    const host=$('activity-list'),summary=$('activity-summary');
+    if(!host||!summary||!state)return;
+    const all=[...(state.activities||[])].sort((a,b)=>new Date(b.at)-new Date(a.at));
+    const month=ui.activityMonth||'';
+    const filtered=month?all.filter(x=>String(x.at||'').slice(0,7)===month):all;
+    summary.textContent=`${filtered.length} գործողություն${month?' · '+month:''} · ժամանակը՝ սարքի տեղային ժամային գոտով`;
+    host.innerHTML=filtered.length?filtered.map(x=>`<article class="activity-entry"><div class="activity-entry-icon">${icon(x.type==='products'?'package':x.type==='customers'?'users':x.type==='stock'?'boxes':'receipt',18)}</div><div class="activity-entry-body"><strong>${esc(x.label)}</strong><p>${esc(x.detail||'')}</p><small>${esc(x.admin||'Ադմին')}</small></div><time datetime="${esc(x.at)}">${esc(recordDate(x.at))}</time></article>`).join(''):'<div class="activity-empty">Այս ամսվա համար գրանցված գործողություններ չկան։ Նախկին գործողությունների ժամանակը հետադարձ կերպով հնարավոր չէ որոշել։</div>';
+  }
+  function saveChanges(change, message='') {
+    const before = deepCopy(state);
+    try {
+      change();
+      const when=new Date().toISOString();
+      const logRows=activityDiff(before,state,when);
+      if(logRows.length)state.activities=[...logRows,...(state.activities||[])].slice(0,2500);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      scheduleSheetsSync(); // Ավտոմատ ուղարկում է ամբողջ նորացված ցանկը (ներառյալ ջնջումները)
+    } catch (e) {
+      state = before;
+      toast('Չհաջողվեց պահպանել։ Ստուգեք բրաուզերի ազատ հիշողությունը։', 'error');
+      console.error(e);
+      return false;
+    }
+    renderAll();
+    if (message) toast(message, 'success');
+    return true;
+  }
+
+  async function notifyViber(event, details) {
+    if (!signedInAdmin || !["admin1", "admin2"].includes(signedInAdmin.id))
+      return;
+    try {
+      const response = await fetch("/api/notify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ adminId: signedInAdmin.id, event, details }),
+      });
+      const result = await response.json();
+      if (response.ok && result.sent)
+        toast("Ծանուցումն ուղարկվեց Viber և Email։", "success");
+    } catch (error) {
+      console.info(
+        "Տեղային Viber սերվերը միացված չէ, տվյալները ուղարկվեցին Google Sheets:",
+      );
+    }
+  }
+
+  // Զամբյուղի մուտքագրման պահին պահպանում ենք՝ առանց դաշտերը նորից ստեղծելու։
+  // Այսպես «Հաստատել» սեղմելը չի ընդհատվում blur/change իրադարձությունից։
+  function saveQuietly(change) {
+    const before = deepCopy(state);
+    try {
+      change();
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      scheduleSheetsSync();
+      return true;
+    } catch (e) {
+      state = before;
+      toast(
+        "Փոփոխությունը չպահպանվեց։ Ստուգեք բրաուզերի հիշողությունը։",
+        "error",
+      );
+      console.error(e);
+      return false;
+    }
+  }
+  // Հաշվում ու թարմացնում ենք միշտ տեսանելի ընդհանուր գումարը։
+  function updatePersistentTotal(details = null) {
+    const bar = $("persistent-order-total");
+    if (!bar) return;
+    const active =
+      ui.view === "pos" &&
+      ui.posStage === "shop" &&
+      !!clientBy(state.activeCustomerId);
+    bar.classList.toggle("hidden", !active);
+    document.body.classList.toggle("has-persistent-total", active);
+    if (!active) return;
+    const d = details || draftDetails(getDraft());
+    $("persistent-total-amount").textContent = money(d.total);
+    const count = d.items.reduce((sum, item) => sum + Number(item.qty || 0), 0);
+    $("persistent-total-items").textContent =
+      `${num(count)} միավոր · զեղչը ներառված է`;
+  }
+
+  function refreshCartAmounts() {
+    if (!clientBy(state.activeCustomerId)) return;
+    const d = draftDetails(getDraft());
+    const update = (id, value) => {
+      const node = $(id);
+      if (node) node.textContent = value;
+    };
+    update("cart-subtotal", money(d.subtotal));
+    update("cart-discount-amount", `− ${money(d.discountAmount)}`);
+    update("cart-discount-label", `Զեղչ (${num(d.discountPct)}%)`);
+    update("cart-total", money(d.total));
+    updatePersistentTotal(d);
+    update("cart-new-debt", money(d.debt));
+    document.querySelectorAll("[data-cart-line-total]").forEach((node) => {
+      const line = d.items.find(
+        (item) => item.productId === node.dataset.cartLineTotal,
+      );
+      if (line) node.textContent = money(line.qty * line.product.price);
+    });
+  }
+  function toast(message, type = "success") {
+    const root = $("toast-root");
+    const el = document.createElement("div");
+    el.className = `toast ${type}`;
+    el.innerHTML = `${icon(type === "error" ? "alert-triangle" : type === "success" ? "check-circle" : "info")}<span>${esc(message)}</span>`;
+    root.appendChild(el);
+    if (root.children.length > 3) root.firstElementChild.remove();
+    toastTimer = setTimeout(() => {
+      el.remove();
+    }, 3800);
+  }
+  const pageMeta = {
+    pos: [
+      "Վաճառքի վահանակ",
+      "Ընտրեք հաճախորդին, ավելացրեք ապրանքները և գրանցեք վաճառքը։",
+    ],
+    orders: [
+      "Պատվերների պատմություն",
+      "Բոլոր գրանցված վաճառքները և տպվող կտրոնները մեկ վայրում։",
+    ],
+    customers: [
+      "Հաճախորդների կառավարում",
+      "Անուններ, կոնտակտներ, մշտական զեղչեր և պատվերների պատմություն։",
+    ],
+    debts: [
+      "Պարտքերի հաշվառում",
+      "Հետևեք ապառիկ վաճառքներին և գրանցեք պարտքերի մարումները։",
+    ],
+    stock: [
+      "Պահեստի կառավարում",
+      "Վերահսկեք շինանյութերի մնացորդները և լրացրեք պահեստը։",
+    ],
+    activity: ["Գործողությունների պատմություն", "Ապրանքներ, հաճախորդներ, պատվերներ, պարտքեր և պահեստի շարժ՝ ամսաթվով ու ժամով։"],
+  };
+
+  // Վերագծում ենք միայն տվյալներից կախված մասերը։
+  function renderAll() {
+    for (const view of [...Object.keys(pageMeta), "customer-profile"])
+      $("view-" + view).classList.toggle("hidden", ui.view !== view);
+    document.querySelectorAll('[data-action="navigate"]').forEach((button) => {
+      const selected = button.dataset.view === ui.view;
+      button.classList.toggle("is-current", selected);
+      if (selected) button.setAttribute("aria-current", "page");
+      else button.removeAttribute("aria-current");
+    });
+    const meta = pageMeta[ui.view] || [
+      "Հաճախորդի քարտ",
+      "Ապրանքներ, առաքման վիճակ և պատվերների փոփոխություններ",
+    ];
+    $("page-title").textContent = meta[0];
+    $("page-subtitle").textContent = meta[1];
+    $("breadcrumb").textContent = meta[0];
+    $("today-date").textContent = shortDate(new Date());
+    $("side-debt-count").textContent = state.customers.filter(
+      (c) => clientDebt(c.id) > 0,
+    ).length;
+    renderPosStage();
+    renderKpis();
+    renderClientsQuick();
+    renderCategories();
+    renderProducts();
+    renderCart();
+    renderOrders();
+    renderCustomers();
+    renderDebts();
+    renderStock();
+    renderMobileShortcut();
+    renderCustomerProfile();
+    renderActivity();
+    updatePersistentTotal();
+  }
+  // Վաճառքի ընթացքը բաժանում ենք 2 առանձին էկրանի։
+  // Նույնիսկ նախկինում ակտիվ հաճախորդ ունենալու դեպքում նոր մուտքից
+  // հետո սկզբում բացվում է ընտրության էկրանը։
+  function renderPosStage() {
+    const customer = clientBy(state.activeCustomerId);
+    if (ui.posStage === "shop" && !customer) ui.posStage = "choose";
+    const choosing = ui.view === "pos" && ui.posStage === "choose";
+    const shopping = ui.view === "pos" && ui.posStage === "shop";
+    $("client-picker").classList.toggle("hidden", shopping);
+    $("sales-workspace").classList.toggle("hidden", choosing);
+    $("selected-customer-bar").classList.toggle("hidden", !shopping);
+    $("kpi-row").classList.toggle("hidden", choosing);
+    if (shopping && customer) {
+      const debt = clientDebt(customer.id);
+      $("selected-customer-bar").innerHTML =
+        `<div class="selected-client-identity"><span class="selected-client-avatar">${esc(initials(customer.name))}</span><div><div class="selected-client-eyebrow">${icon("check-circle", 15)} Ընտրված հաճախորդ</div><strong>${esc(customer.name)}</strong><small>${esc(customer.phone || "Հեռախոս նշված չէ")} · ${debt ? "Պարտք՝ " + money(debt) : "Պարտք չկա"}</small></div></div><button type="button" class="button button-secondary" data-action="change-client">${icon("users")} Փոխել հաճախորդին</button>`;
+    }
+    if (ui.view === "pos") {
+      $("page-title").textContent = choosing
+        ? "Ընտրեք հաճախորդին"
+        : "Նոր պատվեր";
+      $("page-subtitle").textContent = choosing
+        ? "Ընտրեք կամ ավելացրեք հաճախորդ, որպեսզի բացվի ապրանքների կատալոգը։"
+        : "Ընտրեք ապրանքները և ձևակերպեք պատվերը ընտրված հաճախորդի անունով։";
+    }
+  }
+  function openClientPicker() {
+    ui.view = "pos";
+    ui.posStage = "choose";
+    renderAll();
+    closeModal();
+    closeMenu();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    setTimeout(
+      () => $("quick-client-search")?.focus({ preventScroll: true }),
+      100,
+    );
+  }
+  function renderKpis() {
+    const todayOrders = state.orders.filter((o) => todayMatch(o.createdAt));
+    const sales = todayOrders.reduce((sum, o) => sum + o.total, 0);
+    const low = state.products.filter((p) => stockKind(p) !== "ok").length;
+    const cards = [
+      [
+        "Օրվա ընդհանուր վաճառք",
+        money(sales),
+        "Այսօրվա պատվերների արժեքը",
+        "trending-up",
+        "blue",
+      ],
+      [
+        "Գրանցված պատվերներ",
+        num(state.orders.length),
+        "Ընդհանուր պատվերներ",
+        "receipt",
+        "orange",
+      ],
+      [
+        "Հաճախորդների պարտք",
+        money(totalDebt()),
+        "Ընդհանուր չմարված գումարը",
+        "wallet",
+        "red",
+      ],
+      [
+        "Վերջացող ապրանքներ",
+        num(low),
+        "Քիչ մնացորդ կամ սպառված",
+        "alert-triangle",
+        "green",
+      ],
+    ];
+    $("kpi-row").innerHTML = cards
+      .map(
+        ([label, value, description, ico, color]) =>
+          `<article class="kpi-card"><div><div class="kpi-label">${label}</div><strong>${value}</strong><div class="kpi-foot">${description}</div></div><span class="kpi-icon ${color}">${icon(ico)}</span></article>`,
+      )
+      .join("");
+  }
+  function renderClientsQuick() {
+    const q = normalizeQuery(ui.clientQuery);
+    const filtered = state.customers.filter((c) =>
+      normalizeQuery(c.name + " " + c.phone + " " + c.kind).includes(q),
+    );
+    $("client-choices").innerHTML = filtered.length
+      ? filtered
+          .map((c) => {
+            const selected = state.activeCustomerId === c.id;
+            return `<button type="button" class="client-choice ${selected ? "active" : ""}" data-action="select-client" data-id="${esc(c.id)}" aria-pressed="${selected}"><span class="client-avatar">${esc(initials(c.name))}</span><span class="client-choice-info"><strong title="${esc(c.name)}">${esc(c.name)}</strong><small>${esc(c.kind)} · ${clientDebt(c.id) ? "Պարտք " + money(clientDebt(c.id)) : "Պարտք չկա"}</small></span>${selected ? `<span class="choice-check">${icon("check")}</span>` : ""}</button>`;
+          })
+          .join("")
+      : `<div class="empty-mini">Հաճախորդ չի գտնվել։ Փորձեք այլ անուն կամ ավելացրեք նոր հաճախորդ։</div>`;
+  }
+  function renderCategories() {
+    const cats = ["all", ...new Set(state.products.map((p) => p.category))];
+    if (!cats.includes(ui.category)) ui.category = "all";
+    $("category-chips").innerHTML = cats
+      .map(
+        (cat) =>
+          `<button class="category-chip ${ui.category === cat ? "active" : ""}" type="button" data-action="select-category" data-category="${esc(cat)}" aria-pressed="${ui.category === cat}">${cat === "all" ? "Բոլորը" : esc(cat)}</button>`,
+      )
+      .join("");
+  }
+  function renderProducts() {
+    const q = normalizeQuery(ui.productQuery);
+    const products = state.products.filter(
+      (p) =>
+        (ui.category === "all" || p.category === ui.category) &&
+        (!ui.stockOnly || p.stock > 0) &&
+        normalizeQuery(p.name + " " + p.sku + " " + p.category).includes(q),
+    );
+    $("product-count").textContent = `${products.length} ապրանք`;
+    $("stock-filter-label").textContent = ui.stockOnly
+      ? "Միայն առկաները"
+      : "Բոլոր մնացորդները";
+    $("stock-filter-button").classList.toggle("active", ui.stockOnly);
+    $("product-grid").innerHTML = products.length
+      ? products
+          .map((p) => {
+            const kind = stockKind(p);
+            const badge =
+              kind === "out"
+                ? "Սպառված"
+                : kind === "low"
+                  ? "Քիչ մնացորդ"
+                  : "Առկա է";
+            const inCart = getDraft().items.find((item) => item.productId === p.id)?.qty || 0;
+            return `<article class="product-card ${inCart ? "product-in-cart" : ""}"><button type="button" class="product-visual" data-action="product-details" data-id="${esc(p.id)}" aria-label="Դիտել ${esc(p.name)} ապրանքի մանրամասները">${imageTag(p)}<span class="product-stock-badge ${kind}">${badge}: ${num(p.stock)}</span></button><div class="product-card-body"><div class="product-category">${esc(p.category)}</div><h3 class="product-name">${esc(p.name)}</h3><div class="product-meta">Կոդ՝ ${esc(p.sku)} · ${num(p.stock)} ${esc(p.unit)}</div><div class="product-price-row"><span class="product-price">${money(p.price)} <small>/ ${esc(p.unit)}</small></span></div><div class="product-quantity-label">Պատվերի քանակ <span>${esc(p.unit)}</span></div><div class="product-quantity-controls"><button type="button" data-action="product-qty-decrease" data-id="${esc(p.id)}" aria-label="Պակասեցնել ${esc(p.name)} ապրանքի քանակը" ${inCart <= 0 ? "disabled" : ""}>${icon("minus", 17)}</button><input type="number" inputmode="numeric" min="0" max="${Math.max(0, p.stock)}" step="1" value="${inCart}" data-product-qty="${esc(p.id)}" aria-label="Պատվերի քանակ՝ ${esc(p.name)}" ${p.stock <= 0 && !inCart ? "disabled" : ""}><button type="button" data-action="product-qty-increase" data-id="${esc(p.id)}" aria-label="Ավելացնել ${esc(p.name)} ապրանքի քանակը" ${inCart >= p.stock ? "disabled" : ""}>${icon("plus", 17)}</button></div><div class="product-line-summary"><span>${inCart ? "Զամբյուղում" : "Դեռ ընտրված չէ"}</span><strong>${money(inCart * p.price)}</strong></div><button class="product-details-link" type="button" data-action="product-details" data-id="${esc(p.id)}">${icon("eye", 15)} Մանրամասներ</button></div></article>`;
+          })
+          .join("")
+      : `<div class="empty-results">${icon("search")}<strong>Ապրանքներ չեն գտնվել</strong><p>Փոխեք որոնումը կամ կատեգորիան՝ այլ ապրանքներ տեսնելու համար։</p></div>`;
+  }
+  function renderCart() {
+    const cid = state.activeCustomerId,
+      c = clientBy(cid);
+    const heading = `<div class="order-heading"><div class="order-heading-title"><span class="order-heading-icon">${icon("shopping-cart")}</span><div><h2>${c ? "Ընթացիկ պատվեր" : "Նոր պատվեր"}</h2><p>Քայլ 03 · Պատվերի հաստատում</p></div></div>${c && getDraft(cid).items.length ? `<button class="order-clear" title="Մաքրել ընթացիկ պատվերը" type="button" data-action="clear-cart">${icon("trash")}</button>` : ""}</div>`;
+    if (!c) {
+      $("order-panel-content").innerHTML =
+        heading +
+        `<div class="no-client"><div class="empty-cart-art">${icon("user-plus")}</div><h3>Սկզբում ընտրեք հաճախորդին՝ պատվեր գրանցելու համար</h3><p>Հաճախորդին ընտրելուց հետո կարող եք ապրանքներն անմիջապես ավելացնել նրա պատվերին։</p><button class="button button-outline-orange" type="button" data-action="focus-clients">${icon("users")} Ընտրել հաճախորդին</button></div>`;
+      return;
+    }
+    const draft = getDraft(cid),
+      d = draftDetails(draft),
+      debt = clientDebt(cid);
+    const recentOrders = customerOrders(c.id).slice(0, 2);
+    const recentHtml = recentOrders.length
+      ? `<div class="cart-customer-history"><span>Վերջին պատվերները</span>${recentOrders.map((o) => `<button type="button" data-action="show-invoice" data-id="${esc(o.id)}"><span>${esc(o.id)}</span><strong>${money(o.total)}</strong>${icon("arrow-right", 12)}</button>`).join("")}</div>`
+      : "";
+    const person = `<div class="cart-customer"><div class="cart-customer-label"><span>ԱԿՏԻՎ ՀԱՃԱԽՈՐԴ</span><button type="button" data-action="focus-clients">Փոխել ${icon("arrow-right", 12)}</button></div><div class="cart-person-row"><span class="cart-person-icon">${esc(initials(c.name))}</span><div class="cart-person-info"><strong>${esc(c.name)}</strong><small>${esc(c.phone || "Հեռախոս նշված չէ")} · ${customerOrders(c.id).length} նախկին պատվեր</small></div></div><div class="customer-old-debt ${debt === 0 ? "customer-no-debt" : ""}"><span>${debt ? "Նախկին չմարված պարտք" : "Նախկին պարտք չկա"}</span><strong>${money(debt)}</strong></div>${recentHtml}</div>`;
+    const items = d.items.length
+      ? d.items
+          .map(
+            (item) =>
+              `<div class="cart-item">${imageTag(item.product, "cart-item-img")}<div class="cart-item-main"><span class="cart-item-name">${esc(item.product.name)}</span><span class="cart-item-unit">${money(item.product.price)} / ${esc(item.product.unit)} · մնացորդ՝ ${num(item.product.stock)}</span><div class="cart-item-bottom"><div class="quantity-control"><button type="button" data-action="item-decrease" data-id="${esc(item.productId)}" aria-label="Պակասեցնել">${icon("minus")}</button><input type="number" min="1" max="${item.product.stock}" data-cart-qty="${esc(item.productId)}" value="${item.qty}" aria-label="Քանակ՝ ${esc(item.product.name)}"><button type="button" data-action="item-increase" data-id="${esc(item.productId)}" aria-label="Ավելացնել քանակը">${icon("plus")}</button></div><strong class="cart-item-price" data-cart-line-total="${esc(item.productId)}">${money(item.product.price * item.qty)}</strong></div></div><button class="cart-item-remove" type="button" data-action="item-remove" data-id="${esc(item.productId)}" title="Հեռացնել">${icon("x")}</button></div>`,
+          )
+          .join("")
+      : `<div class="cart-empty">${icon("package")}<h3>Զամբյուղը դեռ դատարկ է</h3><p>Ավելացրեք ապրանքները ձախ կողմի կատալոգից։</p></div>`;
+    const bottom = `<div class="cart-bottom"><div class="cart-discount-row"><span class="cart-field-label" style="margin:0">${icon("badge-percent", 17)} Անհատական զեղչ</span><div class="percent-field"><input id="cart-discount" type="number" min="0" max="100" step="1" value="${d.discountPct}" aria-label="Զեղչի տոկոս"><span>%</span></div></div><div class="summary-line"><span>Ենթագումար</span><strong id="cart-subtotal">${money(d.subtotal)}</strong></div><div class="summary-line"><span id="cart-discount-label">Զեղչ (${num(d.discountPct)}%)</span><strong id="cart-discount-amount">− ${money(d.discountAmount)}</strong></div><div class="cart-total-line"><span>Ընդհանուր</span><strong id="cart-total">${money(d.total)}</strong></div><div class="payment-section"><div class="cart-field-label">Վճարման եղանակ</div><div class="payment-methods"><button type="button" class="payment-method ${draft.paymentMethod !== "transfer" ? "selected" : ""}" data-action="payment-method" data-method="cash" aria-pressed="${draft.paymentMethod !== "transfer"}">${icon("wallet")} Կանխիկ</button><button type="button" class="payment-method ${draft.paymentMethod === "transfer" ? "selected" : ""}" data-action="payment-method" data-method="transfer" aria-pressed="${draft.paymentMethod === "transfer"}">${icon("credit-card")} Փոխանցում</button></div></div><textarea class="order-note" id="cart-note" rows="2" placeholder="Պատվերի նշում (ըստ ցանկության)…" aria-label="Պատվերի նշում">${esc(draft.note || "")}</textarea><button class="button button-primary order-submit" type="button" data-action="confirm-order" ${!d.items.length ? "disabled" : ""}>${icon("check-circle")} Հաստատել և գրանցել պատվերը</button><p class="order-hint">Մնացորդները նվազում են միայն պատվերը հաստատելուց հետո</p></div>`;
+    $("order-panel-content").innerHTML =
+      heading +
+      person +
+      `<div class="cart-items-wrap"><div class="cart-section-heading"><span>Ընտրված ապրանքներ</span><span>${d.items.length} տեսակ</span></div>${items}</div>` +
+      bottom;
+  }
+  function renderMobileShortcut() {
+    const visible = ui.view === "pos" && !!clientBy(state.activeCustomerId);
+    $("mobile-order-shortcut").classList.toggle("hidden", !visible);
+    $("mobile-order-count").textContent = getDraft().items.length;
+  }
+
+  // Պատվերների, հաճախորդների, պարտքերի և պահեստի աղյուսակներ։
+  function renderOrders() {
+    const q = normalizeQuery(ui.ordersQuery);
+    const orders = [...state.orders]
+      .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+      .filter((o) => {
+        const c = clientBy(o.customerId);
+        return (
+          normalizeQuery(o.id + " " + (c?.name || "")).includes(q) &&
+          (ui.ordersFilter === "all" || paymentState(o) === ui.ordersFilter)
+        );
+      });
+    $("orders-list").innerHTML = orders.length
+      ? `<table class="data-table"><thead><tr><th>Պատվերի համար</th><th>Հաճախորդ</th><th>Ամսաթիվ</th><th>Գումար</th><th>Պարտք</th><th>Կարգավիճակ</th><th>Գործողություն</th></tr></thead><tbody>${orders
+          .map((o) => {
+            const c = clientBy(o.customerId);
+            return `<tr><td class="cell-primary">${esc(o.id)}<span class="cell-sub">${o.items.length} ապրանքային տող</span></td><td><div class="table-person"><span class="table-avatar">${esc(initials(c?.name))}</span><div><strong class="cell-primary">${esc(c?.name || "Ջնջված հաճախորդ")}</strong><span class="cell-sub">${esc(c?.phone || "")}</span></div></div></td><td>${dateFormat(o.createdAt)}</td><td class="cell-primary">${money(o.total)}</td><td class="cell-primary">${money(orderDebt(o))}</td><td>${paymentBadge(o)}</td><td><div class="table-actions"><button class="button button-secondary table-button" data-action="show-invoice" data-id="${esc(o.id)}" type="button">${icon("eye")} Կտրոն</button></div></td></tr>`;
+          })
+          .join("")}</tbody></table>`
+      : tableEmpty(
+          "receipt",
+          "Պատվերներ չեն գտնվել",
+          "Փոխեք որոնման պայմանները կամ գրանցեք նոր պատվեր։",
+        );
+  }
+  function renderCustomers() {
+    const q = normalizeQuery(ui.customersQuery);
+    const customers = state.customers.filter((c) =>
+      normalizeQuery(c.name + " " + c.phone + " " + c.kind).includes(q),
+    );
+    $("customers-list").innerHTML = customers.length
+      ? `<table class="data-table"><thead><tr><th>Հաճախորդ</th><th>Ավելացվել / փոփոխվել</th><th>Տեսակ</th><th>Հեռախոս</th><th>Պատվերներ</th><th>Ընդհանուր գնումներ</th><th>Պարտք</th><th>Գործողություն</th></tr></thead><tbody>${customers.map((c) => `<tr><td><div class="table-person"><span class="table-avatar">${esc(initials(c.name))}</span><div><strong class="cell-primary">${esc(c.name)}</strong><span class="cell-sub">${esc(c.address || "Հասցե նշված չէ")}</span></div></div></td><td><small>${esc(recordDate(c.updatedAt||c.createdAt))}</small></td><td>${esc(c.kind)}</td><td>${esc(c.phone || "—")}</td><td class="cell-primary">${customerOrders(c.id).length}</td><td>${money(clientSpent(c.id))}</td><td>${clientDebt(c.id) > 0 ? `<span class="status-pill bad">${money(clientDebt(c.id))}</span>` : `<span class="status-pill ok">Պարտք չկա</span>`}</td><td><div class="table-actions"><button class="button button-secondary table-button" data-action="open-customer-page" data-id="${esc(c.id)}" type="button">${icon("eye")} Բացել էջը</button><button class="button button-outline-orange table-button" data-action="select-client" data-id="${esc(c.id)}" type="button">${icon("plus")} Պատվեր</button><button class="button button-delete-product table-button" data-action="delete-customer" data-id="${esc(c.id)}" type="button">${icon("trash")} Ջնջել</button></div></td></tr>`).join("")}</tbody></table>`
+      : tableEmpty(
+          "users",
+          "Հաճախորդ չի գտնվել",
+          "Ավելացրեք նոր հաճախորդ կամ փոխեք որոնումը։",
+        );
+  }
+  function renderDebts() {
+    const clients = state.customers.filter((c) => clientDebt(c.id) > 0);
+    $("debt-summary").innerHTML =
+      `<div><h2>Ընդհանուր չմարված պարտք</h2><strong>${money(totalDebt())}</strong></div><div class="debt-summary-note">${clients.length} պարտք ունեցող հաճախորդ<br>Պարտքը գրանցվում է միայն այս բաժնից</div>`;
+    const q = normalizeQuery(ui.debtsQuery);
+    const filtered = state.customers
+      .filter((c) => normalizeQuery(c.name + " " + c.phone).includes(q))
+      .sort((a, b) => clientDebt(b.id) - clientDebt(a.id));
+    $("debts-list").innerHTML = filtered.length
+      ? `<table class="data-table"><thead><tr><th>Հաճախորդ</th><th>Հեռախոս</th><th>Չմարված պատվերներ</th><th>Ընդհանուր պարտք</th><th>Գործողություններ</th></tr></thead><tbody>${filtered.map((c) => `<tr><td><div class="table-person"><span class="table-avatar">${esc(initials(c.name))}</span><div><strong class="cell-primary">${esc(c.name)}</strong><span class="cell-sub">${esc(c.kind)}</span></div></div></td><td>${esc(c.phone || "—")}</td><td>${customerOrders(c.id).filter((o) => orderDebt(o) > 0).length}</td><td><span class="status-pill bad">${money(clientDebt(c.id))}</span></td><td><div class="table-actions"><button class="button button-outline-orange table-button" data-action="create-debt" data-id="${esc(c.id)}" type="button">${icon("plus")} Պարտք ձևակերպել</button>${clientDebt(c.id) > 0 ? `<button class="button button-primary table-button" data-action="pay-customer" data-id="${esc(c.id)}" type="button">${icon("wallet")} Մարում</button>` : ""}<button class="button button-secondary table-button" data-action="open-customer-page" data-id="${esc(c.id)}" type="button">${icon("eye")} Էջ</button></div></td></tr>`).join("")}</tbody></table>`
+      : tableEmpty(
+          "check-circle",
+          "Չմարված պարտքեր չեն գտնվել",
+          "Ավելացրեք հաճախորդ և ձևակերպեք պարտք։",
+        );
+  }
+  function renderStock() {
+    const q = normalizeQuery(ui.inventoryQuery);
+    const products = state.products
+      .filter(
+        (p) =>
+          normalizeQuery(p.name + " " + p.sku + " " + p.category).includes(q) &&
+          (ui.inventoryFilter === "all" || stockKind(p) === ui.inventoryFilter),
+      )
+      .sort((a, b) => a.stock - b.stock);
+    $("stock-list").innerHTML = products.length
+      ? `<table class="data-table"><thead><tr><th>Ապրանք</th><th>Գրանցման / փոփոխման ամսաթիվ</th><th>Կատեգորիա</th><th>Գին</th><th>Մնացորդ</th><th>Վիճակ</th><th>Գործողություններ</th></tr></thead><tbody>${products.map((p) => `<tr><td><div class="table-person">${imageTag(p, "table-product-img")}<div><strong class="cell-primary">${esc(p.name)}</strong><span class="cell-sub">${esc(p.sku)}</span></div></div></td><td><small>${esc(recordDate(p.updatedAt||p.createdAt))}</small></td><td>${esc(p.category)}</td><td class="cell-primary">${money(p.price)}</td><td class="cell-primary">${num(p.stock)} ${esc(p.unit)}</td><td>${stockBadge(p)}</td><td><div class="table-actions"><button class="button button-outline-orange table-button" data-action="restock" data-id="${esc(p.id)}" type="button">${icon("plus")} Համալրել</button><button class="button button-secondary table-button" data-action="edit-product" data-id="${esc(p.id)}" type="button">${icon("edit")} Խմբագրել</button><button class="button button-delete-product table-button" data-action="delete-product" data-id="${esc(p.id)}" type="button">${icon("trash")} Ջնջել</button></div></td></tr>`).join("")}</tbody></table>`
+      : tableEmpty(
+          "boxes",
+          "Ապրանքներ չեն գտնվել",
+          "Ավելացրեք ապրանք կամ փոխեք պահեստի ֆիլտրը։",
+        );
+  }
+  function tableEmpty(ico, title, description) {
+    return `<div class="table-empty">${icon(ico)}<strong>${title}</strong><p>${description}</p></div>`;
+  }
+
+  // Ակտիվ հաճախորդի և հաճախորդին կցված ընթացիկ պատվերի կառավարում։
+  function selectClient(id) {
+    const c = clientBy(id);
+    if (!c) return toast("Հաճախորդը չի գտնվել։", "error");
+    if (
+      saveChanges(() => {
+        state.activeCustomerId = id;
+        ensureDraft(id);
+      })
+    ) {
+      ui.view = "pos";
+      ui.posStage = "shop";
+      renderAll();
+      closeModal();
+      closeMenu();
+      toast(`${c.name} — ընտրվել է որպես ակտիվ հաճախորդ։`);
+    }
+  }
+  function requestClient() {
+    openClientPicker();
+    toast("Սկզբում ընտրեք հաճախորդին։", "info");
+  }
+  function addItem(productId, qty = 1) {
+    if (!clientBy(state.activeCustomerId)) return requestClient();
+    const product = productBy(productId);
+    if (!product) return toast("Ապրանքը չի գտնվել։", "error");
+    const amount = Math.floor(Number(qty));
+    if (!Number.isFinite(amount) || amount < 1)
+      return toast("Նշեք ճիշտ քանակ։", "error");
+    const draft = getDraft(),
+      existing = draft.items.find((x) => x.productId === productId);
+    if ((existing?.qty || 0) + amount > product.stock)
+      return toast(
+        `Պահեստում կա միայն ${num(product.stock)} ${product.unit}։`,
+        "error",
+      );
+    const ok = saveChanges(() => {
+      const d = ensureDraft();
+      const row = d.items.find((x) => x.productId === productId);
+      if (row) row.qty += amount;
+      else d.items.push({ productId, qty: amount });
+    });
+    if (ok) {
+      closeModal();
+      toast("Ապրանքն ավելացվեց ակտիվ հաճախորդի պատվերին։");
+    }
+  }
+  // Ապրանքի քարտի քանակը նույն զամբյուղի քանակն է, ոչ թե առանձին պահված արժեք։
+  function setProductCardQty(productId, requestedQty) {
+    if (!clientBy(state.activeCustomerId)) return requestClient();
+    const product = productBy(productId);
+    if (!product) return;
+    const qty = Number(requestedQty);
+    if (!Number.isInteger(qty) || qty < 0) {
+      toast("Մուտքագրեք ոչ բացասական ամբողջ քանակ։", "error");
+      renderProducts();
+      return;
+    }
+    if (qty > product.stock) {
+      toast(`Պահեստում կա միայն ${num(product.stock)} ${product.unit}։`, "error");
+      renderProducts();
+      return;
+    }
+    const current = getDraft().items.find((item) => item.productId === productId)?.qty || 0;
+    if (qty === current) { renderProducts(); return; }
+    saveChanges(() => {
+      const draft = ensureDraft();
+      const existing = draft.items.find((item) => item.productId === productId);
+      if (qty === 0) draft.items = draft.items.filter((item) => item.productId !== productId);
+      else if (existing) existing.qty = qty;
+      else draft.items.push({productId, qty});
+    });
+  }
+
+  function changeItemQty(productId, newQty) {
+    const product = productBy(productId),
+      draft = getDraft();
+    if (!product || !draft.items.some((x) => x.productId === productId)) return;
+    const qty = Math.floor(Number(newQty));
+    if (!Number.isFinite(qty)) return toast("Մուտքագրեք ճիշտ քանակ։", "error");
+    if (qty <= 0) {
+      saveChanges(() => {
+        ensureDraft().items = ensureDraft().items.filter(
+          (x) => x.productId !== productId,
+        );
+      });
+      return;
+    }
+    if (qty > product.stock) {
+      toast(
+        `Պահեստում կա միայն ${num(product.stock)} ${product.unit}։`,
+        "error",
+      );
+      renderCart();
+      return;
+    }
+    saveChanges(() => {
+      ensureDraft().items.find((x) => x.productId === productId).qty = qty;
+    });
+  }
+  function clearCart() {
+    if (!state.activeCustomerId) return;
+    saveChanges(() => {
+      state.drafts[state.activeCustomerId] = {
+        items: [],
+        discount: clientBy(state.activeCustomerId)?.discount || 0,
+        mode: "paid",
+        paid: 0,
+        paymentMethod: "cash",
+        note: "",
+      };
+    }, "Ընթացիկ զամբյուղը մաքրվեց։");
+  }
+  function confirmOrder() {
+    const c = clientBy(state.activeCustomerId);
+    if (!c) return requestClient();
+    const draft = getDraft(),
+      d = draftDetails(draft);
+    if (!d.items.length)
+      return toast("Պատվերի համար ավելացրեք առնվազն մեկ ապրանք։", "error");
+    for (const row of d.items) {
+      if (
+        row.qty < 1 ||
+        !Number.isInteger(row.qty) ||
+        row.qty > row.product.stock
+      )
+        return toast(
+          `${row.product.name} ապրանքի մնացորդը բավարար չէ։`,
+          "error",
+        );
+    }
+    const orderId = `BM-${String(Date.now()).slice(-9)}`;
+    const order = {
+      id: orderId,
+      customerId: c.id,
+      customerName: c.name,
+      customerPhone: c.phone,
+      items: d.items.map((x) => ({
+        productId: x.productId,
+        name: x.product.name,
+        sku: x.product.sku,
+        qty: x.qty,
+        unit: x.product.unit,
+        unitPrice: x.product.price,
+        deliveryStatus: "road",
+      })),
+      subtotal: d.subtotal,
+      discountPct: d.discountPct,
+      discountAmount: d.discountAmount,
+      total: d.total,
+      paidAtOrder: d.paid,
+      payments: [],
+      paymentMode: "paid",
+      paymentMethod: draft.paymentMethod === "transfer" ? "transfer" : "cash",
+      createdAt: new Date().toISOString(),
+      note: String(draft.note || "").slice(0, 500),
+    };
+    const ok = saveChanges(() => {
+      state.orders.push(order);
+      for (const row of d.items) {
+        const p = productBy(row.productId);
+        p.stock -= row.qty;
+        state.stockMovements.push({
+          id: makeId("move"),
+          productId: p.id,
+          amount: -row.qty,
+          reason: `Պատվեր ${orderId}`,
+          date: order.createdAt,
+        });
+      }
+      state.drafts[c.id] = {
+        items: [],
+        discount: c.discount || 0,
+        mode: "paid",
+        paid: 0,
+        paymentMethod: "cash",
+        note: "",
+      };
+    });
+    if (ok) {
+      toast(`Պատվերը գրանցված է՝ ${orderId}։`);
+      openInvoice(orderId);
+      void notifyViber("order", {
+        orderId,
+        customer: c.name,
+        phone: c.phone,
+        total: d.total,
+        paid: d.paid,
+        paymentMethod: methodLabel(order.paymentMethod),
+        debt: d.debt,
+        items: order.items.map((x) => ({
+          name: x.name,
+          qty: x.qty,
+          unit: x.unit,
+        })),
+      });
+    }
+  }
+
+  // Մոդալների ընդհանուր կառուցվածք. ձևը տրվում է ըստ գործողության։
+  function openModal({
+    title,
+    subtitle = "",
+    ico = "info",
+    body = "",
+    footer = "",
+    wide = false,
+    medium = false,
+    printable = false,
+  }) {
+    previousFocus = document.activeElement;
+    $("modal-root").innerHTML =
+      `<div class="modal-backdrop"><section class="modal-dialog ${wide ? "modal-wide" : medium ? "modal-medium" : ""} ${printable ? "printable-invoice" : ""}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><header class="modal-header"><div class="modal-title-side"><span class="modal-heading-icon">${icon(ico)}</span><div><h2>${esc(title)}</h2><p>${esc(subtitle)}</p></div></div><button class="modal-close" type="button" data-action="close-modal" aria-label="Փակել">${icon("x")}</button></header><div class="modal-body">${body}</div>${footer ? `<footer class="modal-footer">${footer}</footer>` : ""}</section></div>`;
+    document.body.style.overflow = "hidden";
+    const first = $("modal-root").querySelector(
+      'input:not([type="file"]),button.modal-close',
+    );
+    first?.focus({ preventScroll: true });
+  }
+  function closeModal() {
+    $("modal-root").innerHTML = "";
+    document.body.style.overflow = "";
+    ui.modalKind = null;
+    ui.modalProductId = null;
+    ui.modalQty = 1;
+    ui.productImage = null;
+    if (previousFocus && document.contains(previousFocus))
+      previousFocus.focus({ preventScroll: true });
+    previousFocus = null;
+  }
+  function closeMenu() {
+    $("sidebar").classList.remove("is-open");
+    $("sidebar-shade").classList.remove("is-open");
+  }
+  function toggleMenu() {
+    const open = $("sidebar").classList.toggle("is-open");
+    $("sidebar-shade").classList.toggle("is-open", open);
+  }
+  const cancelBtn = `<button type="button" class="button button-secondary" data-action="close-modal">Փակել</button>`;
+
+  // Ապրանքի մանրամասները և զամբյուղին ավելացնելու քանակը։
+  function openProductDetails(id) {
+    const p = productBy(id);
+    if (!p) return toast("Ապրանքը չի գտնվել։", "error");
+    ui.modalKind = "details";
+    ui.modalProductId = id;
+    ui.modalQty = p.stock > 0 ? 1 : 0;
+    const specs = Object.entries(p.specs || {})
+      .map(
+        ([k, v]) =>
+          `<div class="details-spec"><span>${esc(k)}</span><strong>${esc(v)}</strong></div>`,
+      )
+      .join("");
+    const body = `<div class="product-details-layout"><div>${imageTag(p, "details-art", false)}<div class="modal-note">${icon("info", 16)} Ապրանքի գինը և պահեստի քանակը կարող են փոփոխվել։ Պատվերի հաստատման պահին գումարները կպահպանվեն կտրոնի մեջ։</div></div><div><div class="details-tags"><span class="details-category">${esc(p.category)}</span>${stockBadge(p)}</div><h3 class="details-name">${esc(p.name)}</h3><p class="details-description">${esc(p.description || "Ապրանքի նկարագրությունը դեռ ավելացված չէ։")}</p><div class="details-price">${money(p.price)} <small>/ ${esc(p.unit)}</small></div><div class="details-specs"><div class="details-spec"><span>Պահեստում</span><strong>${num(p.stock)} ${esc(p.unit)}</strong></div><div class="details-spec"><span>Ապրանքի կոդ</span><strong>${esc(p.sku || "—")}</strong></div>${specs}</div><div class="details-buybar"><div><label for="detail-qty">Պատվերի քանակ</label><div class="detail-counter"><div class="quantity-control"><button type="button" data-action="detail-decrease" aria-label="Պակասեցնել">${icon("minus")}</button><input id="detail-qty" type="number" min="1" max="${p.stock}" value="${ui.modalQty}" ${p.stock <= 0 ? "disabled" : ""}><button type="button" data-action="detail-increase" aria-label="Ավելացնել">${icon("plus")}</button></div></div></div><strong class="details-subtotal" id="detail-subtotal">${money(p.price * ui.modalQty)}</strong></div></div></div>`;
+    const footer = `<span class="footer-helper">Ընթացիկ մնացորդ՝ ${num(p.stock)} ${esc(p.unit)}</span>${cancelBtn}<button class="button button-primary" data-action="detail-add" type="button" ${p.stock <= 0 ? "disabled" : ""}>${icon("shopping-cart")} Ավելացնել հաճախորդի պատվերին</button>`;
+    openModal({
+      title: "Ապրանքի մանրամասներ",
+      subtitle: "Տեխնիկական տվյալներ, գին և առկա մնացորդ",
+      ico: "package",
+      body,
+      footer,
+      wide: true,
+    });
+    ui.modalKind = "details";
+    ui.modalProductId = id;
+  }
+  function updateDetailQty(value) {
+    const p = productBy(ui.modalProductId);
+    if (!p || p.stock <= 0) return;
+    ui.modalQty = clamp(Math.floor(Number(value) || 1), 1, p.stock);
+    if ($("detail-qty")) $("detail-qty").value = ui.modalQty;
+    if ($("detail-subtotal"))
+      $("detail-subtotal").textContent = money(ui.modalQty * p.price);
+  }
+
+  // Նոր կամ գոյություն ունեցող ապրանք. նկարների վերբեռնումը սեղմվում է։
+  function openProductForm(id = null) {
+    const p = id ? productBy(id) : null;
+    if (id && !p) return toast("Ապրանքը չի գտնվել։", "error");
+    ui.modalKind = "product-form";
+    ui.modalProductId = id;
+    ui.productImage = p?.image || "assets/products/placeholder.svg";
+    const categoryOptions = [
+      ...new Set([...CATEGORIES, ...state.products.map((x) => x.category)]),
+    ];
+    const opts = (items, selected) =>
+      items
+        .map(
+          (x) =>
+            `<option value="${esc(x)}" ${x === selected ? "selected" : ""}>${esc(x)}</option>`,
+        )
+        .join("");
+    const specsText = Object.entries(p?.specs || {})
+      .map(([k, v]) => `${k}: ${v}`)
+      .join("\n");
+    const body = `<form id="product-form"><div class="product-form-layout"><div><div class="image-uploader"> <img id="product-photo-preview" src="${esc(safeImg(ui.productImage))}" alt="Ապրանքի նկարի նախադիտում" onerror="this.onerror=null;this.src='assets/products/placeholder.svg'"><button class="button button-secondary" type="button" data-action="upload-product-image">${icon("image")} Ընտրել լուսանկար</button><input id="product-image-file" type="file" accept="image/jpeg,image/png,image/webp" hidden><p>JPG, PNG կամ WebP · Առավելագույնը 5 ՄԲ<br>Լուսանկարը կսեղմվի՝ տեղային պահպանման համար։</p></div><div class="upload-visual-note">${icon("shield-check")} Տվյալները պահվում են միայն ձեր բրաուզերում։</div></div><div class="form-grid"><div class="form-section-label">ԱՊՐԱՆՔԻ ՀԻՄՆԱԿԱՆ ՏՎՅԱԼՆԵՐ</div><div class="form-field full"><label for="prod-name">Ապրանքի անվանում <span class="required">*</span></label><input id="prod-name" name="name" maxlength="90" value="${esc(p?.name || "")}" placeholder="Օր.՝ Ցեմենտ M500 · 50 կգ" required></div><div class="form-field"><label for="prod-cat">Կատեգորիա <span class="required">*</span></label><select id="prod-cat" name="category" required>${opts(categoryOptions, p?.category || CATEGORIES[0])}</select></div><div class="form-field"><label for="prod-sku">Ապրանքի կոդ</label><input id="prod-sku" name="sku" maxlength="30" value="${esc(p?.sku || "")}" placeholder="BM-100"></div><div class="form-field"><label for="prod-price">Վաճառքի գին (֏) <span class="required">*</span></label><input id="prod-price" name="price" type="number" step="1" min="0" value="${p?.price ?? ""}" required placeholder="3500"></div><div class="form-field"><label for="prod-unit">Չափման միավոր</label><select id="prod-unit" name="unit">${opts(UNITS, p?.unit || "հատ")}</select></div><div class="form-field"><label for="prod-stock">Պահեստում առկա</label><input id="prod-stock" name="stock" type="number" min="0" step="1" value="${p?.stock ?? 0}" required></div><div class="form-field"><label for="prod-minstock">Վերջացողի շեմ</label><input id="prod-minstock" name="minStock" type="number" min="0" step="1" value="${p?.minStock ?? 5}" required></div><div class="form-section-label">ՆԿԱՐԱԳՐՈՒԹՅՈՒՆ ԵՎ ԲՆՈՒԹԱԳՐԵՐ</div><div class="form-field full"><label for="prod-description">Ապրանքի նկարագրություն</label><textarea id="prod-description" name="description" rows="2" maxlength="600" placeholder="Որտեղ և ինչպես է օգտագործվում…">${esc(p?.description || "")}</textarea></div><div class="form-field full"><label for="prod-specs">Տեխնիկական տվյալներ</label><textarea id="prod-specs" name="specs" rows="3" placeholder="Քաշ: 50 կգ&#10;Չափս: 1200 × 2500 մմ">${esc(specsText)}</textarea><small>Ամեն տողում՝ բնութագրի անունը, երկկետ, արժեքը։</small></div></div></div></form>`;
+    const footer = `<span class="footer-helper">* Պարտադիր դաշտեր</span>${cancelBtn}<button class="button button-primary" type="submit" form="product-form">${icon("save")} ${p ? "Պահպանել փոփոխությունները" : "Ավելացնել ապրանքը"}</button>`;
+    openModal({
+      title: p ? "Խմբագրել ապրանքը" : "Ավելացնել նոր ապրանք",
+      subtitle: "Ապրանքի նկարը, գինը, բնութագրերը և պահեստի քանակը",
+      ico: "package",
+      body,
+      footer,
+      wide: true,
+    });
+    ui.modalKind = "product-form";
+    ui.modalProductId = id;
+    ui.productImage = p?.image || "assets/products/placeholder.svg";
+  }
+  function parseSpecs(text) {
+    const specs = {};
+    String(text || "")
+      .split("\n")
+      .slice(0, 18)
+      .forEach((line) => {
+        const i = line.indexOf(":");
+        if (i > 0) {
+          const k = line.slice(0, i).trim().slice(0, 60),
+            v = line
+              .slice(i + 1)
+              .trim()
+              .slice(0, 110);
+          if (k && v) specs[k] = v;
+        }
+      });
+    return specs;
+  }
+  // Ջնջել ապրանքը միայն ակտիվ ադմինի պահեստից՝ պահպանելով հին պատվերները։
+  function confirmDeleteProduct(id) {
+    const p = productBy(id);
+    if (!p) return toast("Ապրանքը չի գտնվել։", "error");
+    const body = `<div class="delete-product-confirm"><div class="delete-symbol">${icon("trash", 30)}</div><h3>Ջնջե՞լ այս ապրանքը</h3><div class="delete-product-card">${imageTag(p, "delete-product-image", false)}<div><strong>${esc(p.name)}</strong><p>Կոդ՝ ${esc(p.sku || "—")}</p><p>Մնացորդ՝ ${num(p.stock)} ${esc(p.unit)}</p></div></div><p class="delete-explanation">Ապրանքը կհեռացվի այս ադմինի կատալոգից և ընթացիկ զամբյուղներից։ Արդեն գրանցված պատվերների և պարտքերի պատմությունը կմնա անփոփոխ։</p></div>`;
+    const footer = `<button class="button button-secondary" type="button" data-action="close-modal">Չեղարկել</button><button class="button button-danger" type="button" data-action="delete-product-confirm" data-id="${esc(id)}">${icon("trash")} Այո, ջնջել ապրանքը</button>`;
+    openModal({
+      title: "Ապրանքի ջնջում",
+      subtitle: "Հաստատեք պահեստից հեռացումը",
+      ico: "alert-triangle",
+      body,
+      footer,
+      medium: true,
+    });
+  }
+  function deleteProduct(id) {
+    const p = productBy(id);
+    if (!p) return toast("Ապրանքը չի գտնվել։", "error");
+    const name = p.name;
+    const ok = saveChanges(() => {
+      state.products = state.products.filter((item) => item.id !== id);
+      // Չհաստատված պատվերներում ջնջված ապրանք չպետք է մնա։
+      Object.values(state.drafts || {}).forEach((draft) => {
+        draft.items = (draft.items || []).filter(
+          (item) => item.productId !== id,
+        );
+      });
+      // stockMovements-ը չենք ջնջում՝ պահեստի գործողությունների պատմությունն անհրաժեշտ է։
+    });
+    if (ok) {
+      closeModal();
+      toast(`«${name}» ապրանքը ջնջվել է։`, "success");
+    }
+  }
+
+  function confirmDeleteCustomer(id) {
+    const c = clientBy(id);
+    if (!c) return toast("Հաճախորդը չի գտնվել։", "error");
+    const debt = clientDebt(id);
+    const body = `<div class="delete-product-confirm"><div class="delete-symbol">${icon("trash", 30)}</div><h3>Ջնջե՞լ այս հաճախորդին</h3><div class="delete-product-card"><span class="client-avatar">${esc(initials(c.name))}</span><div><strong>${esc(c.name)}</strong><p>${esc(c.phone || "Հեռախոս չկա")}</p><p>${debt > 0 ? "Պարտք՝ " + money(debt) : "Պարտք չկա"}</p></div></div><p class="delete-explanation">Հաճախորդը կհեռացվի բազայից և Google Sheets աղյուսակից։</p></div>`;
+    const footer = `<button class="button button-secondary" type="button" data-action="close-modal">Չեղարկել</button><button class="button button-danger" type="button" data-action="delete-customer-confirm" data-id="${esc(id)}">${icon("trash")} Այո, ջնջել հաճախորդին</button>`;
+    openModal({
+      title: "Հաճախորդի ջնջում",
+      subtitle: "Հաստատեք բազայից հեռացումը",
+      ico: "alert-triangle",
+      body,
+      footer,
+      medium: true,
+    });
+  }
+
+  function deleteCustomer(id) {
+    const c = clientBy(id);
+    if (!c) return toast("Հաճախորդը չի գտնվել։", "error");
+    const name = c.name;
+    const ok = saveChanges(() => {
+      state.customers = state.customers.filter((item) => item.id !== id);
+      if (state.activeCustomerId === id) state.activeCustomerId = null;
+      if (state.drafts && state.drafts[id]) delete state.drafts[id];
+    });
+    if (ok) {
+      closeModal();
+      if (ui.profileCustomerId === id) {
+        ui.profileCustomerId = null;
+        ui.view = "customers";
+        renderAll();
+      }
+      toast(`«${name}» հաճախորդը ջնջվել է։`, "success");
+    }
+  }
+
+  function saveProduct(form) {
+    const fd = new FormData(form),
+      name = String(fd.get("name") || "").trim(),
+      price = Number(fd.get("price")),
+      stock = Number(fd.get("stock")),
+      minStock = Number(fd.get("minStock"));
+    if (
+      !name ||
+      !Number.isFinite(price) ||
+      price < 0 ||
+      !Number.isInteger(price) ||
+      !Number.isInteger(stock) ||
+      stock < 0 ||
+      !Number.isInteger(minStock) ||
+      minStock < 0
+    )
+      return toast("Ստուգեք ապրանքի անվանումը, գինը և քանակները։", "error");
+    const id = ui.modalProductId,
+      old = id ? productBy(id) : null;
+    const payload = {
+      name: name.slice(0, 90),
+      category: String(fd.get("category") || "Այլ"),
+      sku:
+        String(fd.get("sku") || "")
+          .trim()
+          .slice(0, 30) || `BM-${Date.now().toString().slice(-6)}`,
+      price,
+      unit: String(fd.get("unit") || "հատ"),
+      stock,
+      minStock,
+      description: String(fd.get("description") || "")
+        .trim()
+        .slice(0, 600),
+      specs: parseSpecs(fd.get("specs")),
+      image: ui.productImage || "assets/products/placeholder.svg",
+    };
+    const ok = saveChanges(() => {
+      if (old) {
+        const diff = stock - old.stock;
+        Object.assign(old, payload);
+        if (diff !== 0)
+          state.stockMovements.push({
+            id: makeId("move"),
+            productId: id,
+            amount: diff,
+            reason: "Խմբագրել է ապրանքը",
+            date: new Date().toISOString(),
+          });
+      } else state.products.unshift({ ...payload, id: makeId("product") });
+    });
+    if (ok) {
+      closeModal();
+      toast(
+        old
+          ? "Ապրանքի փոփոխությունները պահպանվել են։"
+          : "Նոր ապրանքը հաջողությամբ ավելացվել է։",
+      );
+      if (!old)
+        void notifyViber("product", {
+          product: payload.name,
+          price: payload.price,
+          stock: payload.stock,
+          unit: payload.unit,
+        });
+    }
+  }
+  async function compressImage(file) {
+    if (!file || !["image/jpeg", "image/png", "image/webp"].includes(file.type))
+      throw new Error("Ընտրեք JPG, PNG կամ WebP նկար։");
+    if (file.size > 5 * 1024 * 1024)
+      throw new Error("Նկարը չի կարող գերազանցել 5 ՄԲ։");
+    const url = URL.createObjectURL(file);
+    try {
+      const img = new Image();
+      await new Promise((resolve, reject) => {
+        img.onload = resolve;
+        img.onerror = () => reject(new Error("Չհաջողվեց բացել նկարը։"));
+        img.src = url;
+      });
+      const maxSide = 700,
+        scale = Math.min(
+          1,
+          maxSide / Math.max(img.naturalWidth, img.naturalHeight),
+        );
+      const w = Math.max(1, Math.round(img.naturalWidth * scale)),
+        h = Math.max(1, Math.round(img.naturalHeight * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Նկարը մշակել հնարավոր չէ։");
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+      return canvas.toDataURL("image/jpeg", 0.75);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  // Հաճախորդների ավելացում, խմբագրում և գնումների պատմություն։
+  function openCustomerForm(id = null) {
+    const c = id ? clientBy(id) : null;
+    if (id && !c) return toast("Հաճախորդը չի գտնվել։", "error");
+    const kinds = ["Ֆիզիկական անձ", "Վարպետ", "Կազմակերպություն"];
+    const opts = kinds
+      .map(
+        (x) =>
+          `<option value="${esc(x)}" ${x === (c?.kind || "Ֆիզիկական անձ") ? "selected" : ""}>${esc(x)}</option>`,
+      )
+      .join("");
+    const body = `<form id="customer-form"><div class="form-grid"><div class="form-field full"><label for="cust-name">Անուն / Կազմակերպություն <span class="required">*</span></label><input id="cust-name" name="name" maxlength="100" placeholder="Օր.՝ Արմեն Սարգսյան" value="${esc(c?.name || "")}" required></div><div class="form-field"><label for="cust-kind">Հաճախորդի տեսակ</label><select id="cust-kind" name="kind">${opts}</select></div><div class="form-field"><label for="cust-phone">Հեռախոսահամար</label><input id="cust-phone" name="phone" type="tel" maxlength="30" value="${esc(c?.phone || "")}" placeholder="+374 XX XXX XXX"></div><div class="form-field full"><label for="cust-address">Հասցե</label><input id="cust-address" name="address" maxlength="160" value="${esc(c?.address || "")}" placeholder="Քաղաք, փողոց, տուն"></div><div class="form-field"><label for="cust-discount">Մշտական զեղչ (%)</label><input id="cust-discount" name="discount" min="0" max="100" step="1" type="number" value="${c?.discount ?? 0}"><small>Կկիրառվի նոր պատվեր ստեղծելիս։</small></div><div class="form-field full"><label for="cust-note">Նշումներ</label><textarea id="cust-note" name="note" rows="3" maxlength="500" placeholder="Լրացուցիչ տեղեկություն հաճախորդի մասին…">${esc(c?.note || "")}</textarea></div></div></form>`;
+    const footer = `${cancelBtn}<button class="button button-primary" type="submit" form="customer-form">${icon("save")} ${c ? "Պահպանել փոփոխությունները" : "Ավելացնել հաճախորդին"}</button>`;
+    openModal({
+      title: c ? "Խմբագրել հաճախորդին" : "Նոր հաճախորդ",
+      subtitle: "Գրանցեք հաճախորդի տվյալները՝ հետագա պատվերների համար",
+      ico: "user-plus",
+      body,
+      footer,
+      medium: true,
+    });
+    ui.modalKind = "customer-form";
+    ui.modalProductId = id;
+  }
+  function saveCustomer(form) {
+    const fd = new FormData(form),
+      name = String(fd.get("name") || "").trim(),
+      discount = Number(fd.get("discount"));
+    if (name.length < 2) return toast("Լրացրեք հաճախորդի անունը։", "error");
+    if (!Number.isInteger(discount) || discount < 0 || discount > 100)
+      return toast("Զեղչը պետք է լինի 0-ից 100 տոկոս։", "error");
+    const phone = String(fd.get("phone") || "").trim();
+    if (phone && !/^[\d+()\-\s]{6,30}$/.test(phone))
+      return toast("Հեռախոսահամարը սխալ ձևաչափով է։", "error");
+    const id = ui.modalProductId,
+      existing = id ? clientBy(id) : null;
+    const duplicate = state.customers.some(
+      (c) =>
+        c.id !== id &&
+        phone &&
+        c.phone.replace(/\D/g, "") === phone.replace(/\D/g, ""),
+    );
+    if (duplicate)
+      return toast("Այս հեռախոսահամարով հաճախորդ արդեն կա։", "error");
+    const payload = {
+      name: name.slice(0, 100),
+      kind: String(fd.get("kind") || "Ֆիզիկական անձ"),
+      phone,
+      address: String(fd.get("address") || "")
+        .trim()
+        .slice(0, 160),
+      discount,
+      note: String(fd.get("note") || "")
+        .trim()
+        .slice(0, 500),
+    };
+    const newId = id || makeId("client");
+    const ok = saveChanges(() => {
+      if (existing) Object.assign(existing, payload);
+      else {
+        state.customers.unshift({ id: newId, ...payload });
+        state.activeCustomerId = newId;
+        ensureDraft(newId);
+      }
+    });
+    if (ok) {
+      closeModal();
+      if (!existing) {
+        ui.view = "pos";
+        ui.posStage = "shop";
+        renderAll();
+      }
+      toast(
+        existing
+          ? "Հաճախորդի տվյալները թարմացվել են։"
+          : "Հաճախորդն ավելացվել և ընտրվել է։",
+      );
+    }
+  }
+  // Հաճախորդի առանձին էջ. առաքման վիճակներն ու պատվերների ապրանքները։
+  function openCustomerPage(id) {
+    if (!clientBy(id)) return toast("Հաճախորդը չի գտնվել։", "error");
+    ui.profileCustomerId = id;
+    ui.view = "customer-profile";
+    renderAll();
+    closeModal();
+    closeMenu();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  function renderCustomerProfile() {
+    const host = $("customer-profile-content");
+    const c = clientBy(ui.profileCustomerId);
+    if (!c) {
+      host.innerHTML =
+        '<div class="surface-card profile-pad">Ընտրեք հաճախորդին «Հաճախորդներ» բաժնից։</div>';
+      return;
+    }
+    const orders = customerOrders(c.id);
+    host.innerHTML = `<div class="profile-head surface-card"><div><button type="button" class="button button-secondary" data-action="back-customers">${icon("arrow-left")} Բոլոր հաճախորդները</button><div class="profile-person"><span class="client-avatar">${esc(initials(c.name))}</span><div><h2>${esc(c.name)}</h2><p>${esc(c.phone || "Հեռախոս չկա")} · ${esc(c.kind)}</p></div></div></div><div class="profile-numbers"><div><small>Պատվերներ</small><strong>${orders.length}</strong></div><div><small>Գնումներ</small><strong>${money(clientSpent(c.id))}</strong></div><div><small>Պարտք</small><strong>${money(clientDebt(c.id))}</strong></div></div></div>
+    <div class="profile-heading"><div><h2>Գնված ապրանքներ և առաքման վիճակ</h2><p>Ստուգեք յուրաքանչյուր ապրանքը, փոխեք քանակը կամ նշեք՝ հասած է, թե ճանապարհին։</p></div><button class="button button-primary" type="button" data-action="select-client" data-id="${esc(c.id)}">${icon("plus")} Նոր պատվեր</button></div>
+    ${orders.length ? orders.map((o) => `<article class="profile-order surface-card"><div class="profile-order-head"><div><strong>Պատվեր ${esc(o.id)}</strong><small>${dateFormat(o.createdAt)} · ${o.updatedAt?"Վերջին փոփոխություն՝ "+dateFormat(o.updatedAt)+" · ":""}${methodLabel(o.paymentMethod)}</small></div><div><strong>${money(o.total)}</strong><button type="button" class="button button-secondary table-button" data-action="show-invoice" data-id="${esc(o.id)}">${icon("receipt")} Կտրոն</button></div></div><div class="profile-items">${o.items.map((item, i) => `<div class="profile-item"><div class="profile-item-title"><strong>${esc(item.name)}</strong><small>${money(item.unitPrice)} / ${esc(item.unit)}</small></div><div class="profile-item-controls"><label>Վիճակ<select class="delivery-select" data-order="${esc(o.id)}" data-index="${i}"><option value="road" ${item.deliveryStatus !== "arrived" ? "selected" : ""}>Ճանապարհին</option><option value="arrived" ${item.deliveryStatus === "arrived" ? "selected" : ""}>Հասած</option></select></label><label>Քանակ<input type="number" min="0" step="1" value="${item.qty}" data-profile-quantity="${esc(o.id)}" data-index="${i}"></label><button type="button" class="button button-outline-orange table-button" data-action="update-order-item" data-id="${esc(o.id)}" data-index="${i}">Պահպանել</button><button type="button" class="button button-delete-product table-button" data-action="remove-order-item" data-id="${esc(o.id)}" data-index="${i}">${icon("trash")} Հեռացնել</button></div></div>`).join("")}</div><div class="profile-order-footer"><span>Ընդհանուր՝ ${money(o.total)}</span>${o.refundDue ? `<span style="color:#be123c">Վերադարձ/հաշվանցում՝ ${money(o.refundDue)}</span>` : ""}<span>${orderDebt(o) ? `Պարտք՝ ${money(orderDebt(o))}` : "Պարտք չկա"}</span></div></article>`).join("") : '<div class="surface-card profile-pad">Այս հաճախորդը դեռ պատվերներ չունի։</div>'}`;
+  }
+  // Փոփոխելիս վերականգնում ենք պահեստի նախկինում պահուստագրված քանակը։
+  // Արդեն վճարված մասի գերազանցումը գրանցում ենք առանձին՝ որպես վերադարձի ենթակա գումար։
+  function updateConfirmedItem(orderId, index, qty, remove = false) {
+    const o = state.orders.find((x) => x.id === orderId),
+      i = Number(index);
+    const item = o?.items[i];
+    if (!item) return toast("Ապրանքի տողը չի գտնվել։", "error");
+    const newQty = remove ? 0 : Number(qty);
+    if (!Number.isInteger(newQty) || newQty < 0)
+      return toast("Նշեք ճիշտ քանակ։", "error");
+    if (newQty === item.qty) return toast("Քանակը փոփոխված չէ։", "info");
+    const product = productBy(item.productId),
+      delta = item.qty - newQty;
+    if (delta < 0 && (!product || product.stock < -delta))
+      return toast("Պահեստում բավարար քանակ չկա։", "error");
+    if (delta < 0)
+      return toast(
+        "Գրանցված պատվերի քանակը կարելի է միայն նվազեցնել։ Լրացուցիչ ապրանքի համար ձևակերպեք նոր պատվեր։",
+        "error",
+      );
+    const newItems = o.items
+      .map((x, j) => (j === i ? { ...x, qty: newQty } : x))
+      .filter((x) => x.qty > 0);
+    const subtotal = newItems.reduce((sum, x) => sum + x.qty * x.unitPrice, 0);
+    const discount = Math.round(
+        (subtotal * (Number(o.discountPct) || 0)) / 100,
+      ),
+      newTotal = subtotal - discount;
+    const oldPaid = paidAmount(o),
+      overpay = Math.max(0, oldPaid - newTotal);
+    const message = `${item.name}: ${item.qty} → ${newQty} ${item.unit}.\nՊատվերի նոր գումար՝ ${money(newTotal)}.${overpay ? `\nՎերադարձի / հաշվանցման ենթակա՝ ${money(overpay)} (փաստացի վերադարձը պետք է առանձին կատարել)` : ""}\nՀաստատե՞լ փոփոխությունը։`;
+    if (!window.confirm(message)) return;
+    const ok = saveChanges(() => {
+      if (product) {
+        product.stock += delta;
+        state.stockMovements.push({
+          id: makeId("move"),
+          productId: product.id,
+          amount: delta,
+          reason: `Պատվերի ուղղում ${orderId}`,
+          date: new Date().toISOString(),
+        });
+      }
+      o.items = newItems;
+      o.subtotal = subtotal;
+      o.discountAmount = discount;
+      o.total = newTotal;
+      if (overpay) {
+        o.refundDue = (Number(o.refundDue) || 0) + overpay;
+        o.paidAtOrder = Math.max(0, Number(o.paidAtOrder) - overpay);
+      }
+      o.adjustments = o.adjustments || [];
+      o.adjustments.push({
+        date: new Date().toISOString(),
+        item: item.name,
+        from: item.qty,
+        to: newQty,
+        refundDue: overpay,
+      });
+    }, "Պատվերի ապրանքը թարմացվեց։");
+    if (ok) {
+      renderCustomerProfile();
+      if (overpay)
+        toast(
+          `Ուշադրություն՝ ${money(overpay)} գումարը պետք է վերադարձնել կամ հաշվանցել։`,
+          "info",
+        );
+    }
+  }
+  // Պարտքը ձևակերպվում է միայն պարտքերի բաժնից՝ կոնկրետ պատվերի վրա։
+  function openCreateDebt(id) {
+    const c = clientBy(id);
+    if (!c) return;
+    const available = customerOrders(id).filter(
+      (o) => Number(o.paidAtOrder || 0) > 0,
+    );
+    if (!available.length)
+      return toast(
+        "Այս հաճախորդը չունի պատվեր, որի վրա կարելի է պարտք ձևակերպել։",
+        "error",
+      );
+    const body = `<div class="notice-box">${icon("info")} Պարտքը կկապվի ընտրված պատվերին։ Եթե գումարն արդեն փաստացի ստացվել է, նախ ճշտեք հաշվապահական տվյալները։</div><div class="form-field" style="margin-top:18px"><label for="debt-order">Պատվեր</label><select id="debt-order">${available.map((o) => `<option value="${esc(o.id)}">${esc(o.id)} · ${money(o.total)} · վճարված՝ ${money(paidAmount(o))}</option>`).join("")}</select></div><div class="form-field" style="margin-top:16px"><label for="debt-amount">Պարտքի գումար (֏)</label><input id="debt-amount" type="number" min="1" step="1" placeholder="Նշեք պարտքի գումարը"></div><div class="form-field" style="margin-top:16px"><label for="debt-note">Նշում</label><input id="debt-note" maxlength="180" placeholder="Պարտքի պատճառը…"></div>`;
+    const footer = `${cancelBtn}<button type="button" class="button button-primary" data-action="save-new-debt" data-id="${esc(id)}">${icon("check-circle")} Գրանցել պարտքը</button>`;
+    openModal({
+      title: `Պարտք ձևակերպել · ${c.name}`,
+      subtitle: "Պարտքը կապվում է ընտրված պատվերին",
+      ico: "wallet",
+      body,
+      footer,
+      medium: true,
+    });
+  }
+  function saveNewDebt(id) {
+    const order = state.orders.find(
+        (o) => o.id === $("debt-order")?.value && o.customerId === id,
+      ),
+      amount = Number($("debt-amount")?.value);
+    if (
+      !order ||
+      !Number.isInteger(amount) ||
+      amount < 1 ||
+      amount > Number(order.paidAtOrder || 0)
+    )
+      return toast(
+        "Պարտքը չի կարող գերազանցել պատվերի հաշվառված վճարված գումարը։",
+        "error",
+      );
+    const ok = saveChanges(() => {
+      order.paidAtOrder -= amount;
+      order.paymentMode = "credit";
+      order.debtNotes = order.debtNotes || [];
+      order.debtNotes.push({
+        amount,
+        date: new Date().toISOString(),
+        note: String($("debt-note")?.value || "").slice(0, 180),
+      });
+    });
+    if (ok) {
+      closeModal();
+      toast(`Պարտք գրանցվեց՝ ${money(amount)}։`);
+    }
+  }
+  function openCustomerDetails(id) {
+    const c = clientBy(id);
+    if (!c) return toast("Հաճախորդը չի գտնվել։", "error");
+    const orders = customerOrders(c.id),
+      debt = clientDebt(c.id);
+    const history = orders.length
+      ? orders
+          .map(
+            (o) =>
+              `<div class="history-row"><div><strong>${esc(o.id)} · ${dateFormat(o.createdAt)}</strong><span>${o.items.reduce((sum, x) => sum + x.qty, 0)} միավոր · ${paymentState(o) === "paid" ? "Վճարված է" : `Պարտք՝ ${money(orderDebt(o))}`}</span>${(o.payments || []).length ? `<div style="margin-top:7px;color:#059669;font-size:10px">${(o.payments || []).map((p) => `Մարում՝ ${money(p.amount)} (${shortDate(p.date)})`).join(" · ")}</div>` : ""}</div><div style="text-align:right"><div class="history-amount">${money(o.total)}</div><button class="button button-ghost table-button" data-action="show-invoice" data-id="${esc(o.id)}" type="button">${icon("eye")} Կտրոն</button></div></div>`,
+          )
+          .join("")
+      : `<div class="empty-mini">Այս հաճախորդը դեռ պատվերներ չունի։</div>`;
+    const body = `<div class="customer-detail-top"><span class="client-avatar">${esc(initials(c.name))}</span><div><strong>${esc(c.name)}</strong><p>${esc(c.kind)} · ${esc(c.phone || "Հեռախոս չկա")}</p><p>${esc(c.address || "Հասցե նշված չէ")}</p></div></div><div class="customer-facts"><div class="customer-fact"><small>Պատվերներ</small><strong>${num(orders.length)}</strong></div><div class="customer-fact"><small>Ընդհանուր գնումներ</small><strong>${money(clientSpent(c.id))}</strong></div><div class="customer-fact"><small>Մնացած պարտք</small><strong style="color:${debt ? "#e11d48" : "#059669"}">${money(debt)}</strong></div></div>${c.note ? `<div class="modal-note">${esc(c.note)}</div>` : ""}<div class="history-title">Պատվերների և մարումների պատմություն <span style="font-size:10px;color:#94a3b8">${orders.length} պատվեր</span></div>${history}`;
+    const footer = `<span class="footer-helper">Մշտական զեղչ՝ ${c.discount || 0}%</span><button type="button" class="button button-secondary" data-action="edit-customer" data-id="${esc(c.id)}">${icon("edit")} Խմբագրել</button>${debt ? `<button type="button" class="button button-outline-orange" data-action="pay-customer" data-id="${esc(c.id)}">${icon("wallet")} Մարել պարտքը</button>` : ""}<button class="button button-primary" type="button" data-action="select-client" data-id="${esc(c.id)}">${icon("plus")} Նոր պատվեր</button>`;
+    openModal({
+      title: "Հաճախորդի քարտ",
+      subtitle: "Տվյալներ, բոլոր պատվերները և վճարումները",
+      ico: "users",
+      body,
+      footer,
+      medium: true,
+    });
+    ui.modalKind = "customer-details";
+  }
+
+  // Պարտքի մարումները ավտոմատ բաշխվում են ամենահին չմարված պատվերներից։
+  function openPaymentModal(customerId) {
+    const c = clientBy(customerId),
+      debt = clientDebt(customerId);
+    if (!c || debt <= 0)
+      return toast("Այս հաճախորդը չմարված պարտք չունի։", "info");
+    const dueOrders = customerOrders(customerId)
+      .filter((o) => orderDebt(o) > 0)
+      .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+    const body = `<div class="payment-hero"><div><span>ՉՄԱՐՎԱԾ ԳՈՒՄԱՐ</span><strong>${money(debt)}</strong></div>${icon("wallet", 30)}</div><div class="form-field"><label for="payment-amount">Մարման գումար (֏) <span class="required">*</span></label><input id="payment-amount" type="number" min="1" max="${debt}" step="1" value="${debt}"><small>Կարող եք գրանցել մասնակի կամ ամբողջական մարում։</small></div><div class="payment-shortcuts"><button type="button" data-action="payment-shortcut" data-percent="25">25% պարտքից</button><button type="button" data-action="payment-shortcut" data-percent="50">50% պարտքից</button><button type="button" data-action="payment-shortcut" data-percent="100">Ամբողջությամբ</button></div><div class="form-field" style="margin-top:18px"><label for="repayment-method">Վճարման եղանակ</label><select id="repayment-method" class="field-select" style="width:100%"><option value="cash">Կանխիկ</option><option value="transfer">Փոխանցում</option></select></div><div class="form-field" style="margin-top:18px"><label for="payment-note">Վճարման նշում</label><input id="payment-note" type="text" maxlength="180" placeholder="Օր.՝ կանխիկ մարում"></div><div class="debt-preview"><span>Մարումից հետո կմնա</span><strong id="payment-remaining">${money(0)}</strong></div><div class="modal-note">${icon("info", 16)} Մարումը կգրանցվի ${dueOrders.length} չմարված պատվերից ամենահներին՝ ըստ հերթականության։</div>`;
+    const footer = `${cancelBtn}<button type="button" class="button button-primary" data-action="save-payment" data-id="${esc(customerId)}">${icon("check-circle")} Գրանցել մարումը</button>`;
+    openModal({
+      title: `Պարտքի մարում · ${c.name}`,
+      subtitle: "Գրանցեք հաճախորդից ստացված գումարը",
+      ico: "wallet",
+      body,
+      footer,
+      medium: true,
+    });
+    ui.modalKind = "payment";
+    ui.modalProductId = customerId;
+  }
+  function updatePaymentPreview() {
+    if (ui.modalKind !== "payment") return;
+    const due = clientDebt(ui.modalProductId),
+      amount = Math.round(Number($("payment-amount")?.value) || 0);
+    if ($("payment-remaining"))
+      $("payment-remaining").textContent = money(Math.max(0, due - amount));
+  }
+  function savePayment(id) {
+    const due = clientDebt(id),
+      amount = Number($("payment-amount")?.value),
+      note = String($("payment-note")?.value || "")
+        .trim()
+        .slice(0, 180),
+      paymentMethod =
+        $("repayment-method")?.value === "transfer" ? "transfer" : "cash";
+    if (!Number.isInteger(amount) || amount < 1 || amount > due)
+      return toast(
+        `Մարումը պետք է լինի 1-ից ${money(due)} միջակայքում։`,
+        "error",
+      );
+    const ok = saveChanges(() => {
+      let remaining = amount;
+      const dueOrders = customerOrders(id)
+        .filter((o) => orderDebt(o) > 0)
+        .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+      for (const o of dueOrders) {
+        if (remaining <= 0) break;
+        const use = Math.min(remaining, orderDebt(o));
+        o.payments = o.payments || [];
+        o.payments.push({
+          id: makeId("payment"),
+          amount: use,
+          date: new Date().toISOString(),
+          note,
+          paymentMethod,
+        });
+        remaining -= use;
+      }
+    });
+    if (ok) {
+      closeModal();
+      toast(
+        `${money(amount)} մարումը գրանցված է։ Մնաց՝ ${money(clientDebt(id))}։`,
+      );
+      void notifyViber("payment", {
+        customer: clientBy(id)?.name || "Հաճախորդ",
+        amount,
+        remaining: clientDebt(id),
+        paymentMethod: methodLabel(paymentMethod),
+      });
+    }
+  }
+
+  // Պահեստի արագ համալրում։
+  function openRestock(id) {
+    const p = productBy(id);
+    if (!p) return toast("Ապրանքը չի գտնվել։", "error");
+    const body = `<div class="cart-person-row" style="margin-bottom:19px">${imageTag(p, "cart-item-img", false)}<div class="cart-person-info"><strong>${esc(p.name)}</strong><small>Ընթացիկ մնացորդ՝ ${num(p.stock)} ${esc(p.unit)}</small></div></div><form id="restock-form"><div class="form-grid"><div class="form-field full"><label for="restock-qty">Ավելացվող քանակ <span class="required">*</span></label><input id="restock-qty" type="number" min="1" max="1000000" step="1" value="10" required></div><div class="form-field full"><label for="restock-note">Նշում (ըստ ցանկության)</label><input id="restock-note" type="text" maxlength="180" placeholder="Մատակարար, առաքման օր, փաստաթուղթ…"></div></div></form><div class="modal-note">Պահեստի մնացորդը կավելանա նշված քանակով և կպահպանվի տեղային տվյալներում։</div>`;
+    const footer = `${cancelBtn}<button type="submit" form="restock-form" class="button button-primary">${icon("plus")} Համալրել պահեստը</button>`;
+    openModal({
+      title: "Պահեստի համալրում",
+      subtitle: "Ավելացրեք նոր մուտք եղած ապրանքները",
+      ico: "boxes",
+      body,
+      footer,
+    });
+    ui.modalKind = "restock";
+    ui.modalProductId = id;
+  }
+  function saveRestock() {
+    const p = productBy(ui.modalProductId),
+      qty = Number($("restock-qty")?.value),
+      note = String($("restock-note")?.value || "").trim();
+    if (!p || !Number.isInteger(qty) || qty < 1 || qty > 1000000)
+      return toast("Նշեք ճիշտ դրական քանակ։", "error");
+    const ok = saveChanges(() => {
+      p.stock += qty;
+      state.stockMovements.push({
+        id: makeId("move"),
+        productId: p.id,
+        amount: qty,
+        reason: note || "Պահեստի համալրում",
+        date: new Date().toISOString(),
+      });
+    });
+    if (ok) {
+      closeModal();
+      toast(`${p.name}՝ +${qty} ${p.unit} ավելացվեց պահեստին։`);
+      void notifyViber("restock", {
+        product: p.name,
+        quantity: qty,
+        unit: p.unit,
+        stock: p.stock,
+      });
+    }
+  }
+
+  // Կտրոնի տվյալները պահվում են պատվերի հետ՝ հետագա գների փոփոխություններից անկախ։
+  function openInvoice(id) {
+    const o = state.orders.find((x) => x.id === id);
+    if (!o) return toast("Պատվերը չի գտնվել։", "error");
+    const c = clientBy(o.customerId);
+    const rows = o.items
+      .map(
+        (item, i) =>
+          `<tr><td>${i + 1}</td><td><strong>${esc(item.name)}</strong><div style="font-size:9px;color:#94a3b8;margin-top:4px">${esc(item.sku || "")} · ${item.deliveryStatus === "arrived" ? "Հասած" : "Ճանապարհին"}</div></td><td class="right">${num(item.qty)} ${esc(item.unit)}</td><td class="right">${money(item.unitPrice)}</td><td class="right">${money(item.qty * item.unitPrice)}</td></tr>`,
+      )
+      .join("");
+    const body = `<div id="invoice-paper" class="invoice-paper"><div class="invoice-heading"><div><div class="invoice-mark">HAK <span>GROUP</span></div><div class="invoice-sub">Շինանյութերի վաճառքի փաստաթուղթ</div></div><div class="invoice-number"><strong>Վաճառքի կտրոն</strong><span>№ ${esc(o.id)}</span></div></div><div class="invoice-info"><div><small>Հաճախորդ</small><strong>${esc(o.customerName || c?.name || "Հաճախորդ")}</strong><span>${esc(o.customerPhone || c?.phone || "")}</span></div><div style="text-align:right"><small>Ամսաթիվ</small><strong>${dateFormat(o.createdAt)}</strong><span>${paymentState(o) === "paid" ? "Վճարված է" : orderDebt(o) > 0 ? `Պարտք՝ ${money(orderDebt(o))}` : "Մասնակի վճարված"}</span></div></div><table class="invoice-table"><thead><tr><th>№</th><th>Ապրանք</th><th class="right">Քանակ</th><th class="right">Գին</th><th class="right">Գումար</th></tr></thead><tbody>${rows}</tbody></table><div class="invoice-totals"><div><span>Ենթագումար</span><strong>${money(o.subtotal)}</strong></div><div><span>Զեղչ (${num(o.discountPct || 0)}%)</span><strong>− ${money(o.discountAmount || 0)}</strong></div><div class="invoice-grand"><span>Ընդհանուր</span><strong>${money(o.total)}</strong></div><div><span>Վճարման եղանակ</span><strong>${methodLabel(o.paymentMethod)}</strong></div><div><span>Վճարված է</span><strong>${money(paidAmount(o))}</strong></div><div class="invoice-debt"><span>Մնացած պարտք</span><strong>${money(orderDebt(o))}</strong></div></div>${(o.payments || []).length ? `<div class="modal-note">Հետագա մարումներ՝ ${(o.payments || []).map((p) => `${money(p.amount)} · ${methodLabel(p.paymentMethod)}`).join(" · ")}</div>` : ""}${o.note ? `<div class="modal-note">Պատվերի նշում՝ ${esc(o.note)}</div>` : ""}<div class="invoice-footer-note">Շնորհակալություն գնումների համար։<br>Սա ոչ ֆիսկալ, ցուցադրական վաճառքի կտրոն է։</div></div>`;
+    const footer = `<span class="footer-helper">Ոչ ֆիսկալ փաստաթուղթ</span>${cancelBtn}<button type="button" class="button button-primary" data-action="print-invoice">${icon("printer")} Տպել կտրոնը</button>`;
+    openModal({
+      title: "Հաշիվ-ապրանքագիր / Կտրոն",
+      subtitle: `Պատվեր ${o.id} · ${dateFormat(o.createdAt)}`,
+      ico: "receipt",
+      body,
+      footer,
+      medium: true,
+      printable: true,
+    });
+    ui.modalKind = "invoice";
+  }
+
+  function confirmReset() {
+    const body = `<div class="notice-box">${icon("alert-triangle")}<span><strong>Ուշադրություն։</strong> Այս գործողությունը կջնջի այս տարբերակի բոլոր ավելացված հաճախորդները, պատվերները, պարտքերի մարումները, ապրանքները և պահեստի փոփոխությունները։ Դրանք կփոխարինվեն ցուցադրական տվյալներով։ Նախ կատարեք պահուստավորում, եթե դրանք ձեզ անհրաժեշտ են։</span></div>`;
+    const footer = `${cancelBtn}<button class="button button-danger" data-action="reset-confirm" type="button">${icon("refresh-cw")} Վերականգնել նախնական տվյալները</button>`;
+    openModal({
+      title: "Վերականգնել նախնական տվյալները",
+      subtitle: "Գործողությունն անշրջելի է առանց պահուստային ֆայլի",
+      ico: "alert-triangle",
+      body,
+      footer,
+    });
+    ui.modalKind = "reset";
+  }
+  function resetData() {
+    const ok = saveChanges(() => {
+      state = freshState();
+    });
+    if (ok) {
+      closeModal();
+      ui.view = "pos";
+      ui.posStage = "choose";
+      ui.clientQuery = "";
+      ui.productQuery = "";
+      ui.category = "all";
+      $("quick-client-search").value = "";
+      $("product-search").value = "";
+      renderAll();
+      toast("Նախնական ցուցադրական տվյալները վերականգնված են։");
+    }
+  }
+
+  // JSON պահուստավորում և CSV արտահանում՝ ամբողջությամբ browser-ում։
+  function downloadBlob(content, filename, type) {
+    const blob = new Blob([content], { type });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.style.display = "none";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  const fileDate = () => new Date().toISOString().slice(0, 10);
+  function exportJson() {
+    const data = { ...state, exportedAt: new Date().toISOString() };
+    downloadBlob(
+      JSON.stringify(data, null, 2),
+      `Hak Group-backup-${fileDate()}.json`,
+      "application/json;charset=utf-8",
+    );
+    toast("Տվյալների պահուստային ֆայլը պատրաստ է։");
+  }
+  function csvCell(value) {
+    let v = String(value ?? "");
+    if (/^[=+@-]/.test(v.trim())) v = "'" + v; // Excel բանաձևերի ներմուծման պաշտպանություն
+    return `"${v.replace(/"/g, '""')}"`;
+  }
+  function exportCsv() {
+    const headers = [
+      "Պատվեր",
+      "Հաճախորդ",
+      "Ամսաթիվ",
+      "Ենթագումար (AMD)",
+      "Զեղչ (%)",
+      "Ընդհանուր (AMD)",
+      "Վճարված (AMD)",
+      "Վճարման եղանակ",
+      "Պարտք (AMD)",
+      "Վիճակ",
+    ];
+    const rows = state.orders.map((o) => [
+      o.id,
+      clientBy(o.customerId)?.name || o.customerName || "",
+      dateFormat(o.createdAt),
+      o.subtotal,
+      o.discountPct,
+      o.total,
+      paidAmount(o),
+      methodLabel(o.paymentMethod),
+      orderDebt(o),
+      paymentState(o) === "paid" ? "Վճարված" : "Պարտքով",
+    ]);
+    const content =
+      "\ufeff" +
+      [headers, ...rows].map((row) => row.map(csvCell).join(";")).join("\r\n");
+    downloadBlob(
+      content,
+      `Hak Group-orders-${fileDate()}.csv`,
+      "text/csv;charset=utf-8",
+    );
+    toast("Պատվերների CSV աղյուսակը պատրաստ է։");
+  }
+  function validateImport(input) {
+    if (
+      !input ||
+      input.version !== 1 ||
+      !Array.isArray(input.products) ||
+      !Array.isArray(input.customers) ||
+      !Array.isArray(input.orders)
+    )
+      throw new Error("Ֆայլը Hak Group պահուստ չէ։");
+    if (
+      input.products.length > 10000 ||
+      input.customers.length > 10000 ||
+      input.orders.length > 50000
+    )
+      throw new Error("Ֆայլը չափազանց մեծ է։");
+    for (const p of input.products)
+      if (
+        !p ||
+        typeof p.id !== "string" ||
+        typeof p.name !== "string" ||
+        !Number.isInteger(p.price) ||
+        p.price < 0 ||
+        !Number.isInteger(p.stock) ||
+        p.stock < 0
+      )
+        throw new Error("Ապրանքների տվյալները սխալ են։");
+    for (const c of input.customers)
+      if (!c || typeof c.id !== "string" || typeof c.name !== "string")
+        throw new Error("Հաճախորդների տվյալները սխալ են։");
+    for (const o of input.orders)
+      if (
+        !o ||
+        typeof o.id !== "string" ||
+        !Array.isArray(o.items) ||
+        !Number.isInteger(o.total) ||
+        o.total < 0
+      )
+        throw new Error("Պատվերների տվյալները սխալ են։");
+    return true;
+  }
+  async function readBackup(file) {
+    if (!file) return;
+    if (file.size > 8 * 1024 * 1024)
+      return toast("Ընտրեք մինչև 8 ՄԲ JSON ֆայլ։", "error");
+    try {
+      const imported = JSON.parse(await file.text());
+      validateImport(imported);
+      ui.pendingImport = imported;
+      const body = `<div class="notice-box">${icon("alert-triangle")}<span>Ներմուծելիս ձեր ընթացիկ ապրանքները, հաճախորդները, պատվերներն ու պարտքերը կփոխարինվեն ֆայլի տվյալներով։ Խորհուրդ ենք տալիս նախ պահուստավորել ընթացիկ վիճակը։</span></div><div class="customer-facts" style="margin:17px 0 0"><div class="customer-fact"><small>Ապրանքներ</small><strong>${imported.products.length}</strong></div><div class="customer-fact"><small>Հաճախորդներ</small><strong>${imported.customers.length}</strong></div><div class="customer-fact"><small>Պատվերներ</small><strong>${imported.orders.length}</strong></div></div>`;
+      const footer = `${cancelBtn}<button class="button button-primary" type="button" data-action="import-confirm">${icon("upload")} Ներմուծել տվյալները</button>`;
+      openModal({
+        title: "Վերականգնել պահուստից",
+        subtitle: "Ստուգեք, որ ճիշտ JSON ֆայլն եք ընտրել",
+        ico: "upload",
+        body,
+        footer,
+      });
+      ui.modalKind = "import";
+    } catch (e) {
+      toast(e.message || "Ֆայլը հնարավոր չէ կարդալ։", "error");
+    }
+  }
+  function applyBackup() {
+    const imported = ui.pendingImport;
+    if (!imported) return toast("Պահուստային ֆայլ ընտրված չէ։", "error");
+    const ok = saveChanges(() => {
+      state = {
+        ...freshState(),
+        ...deepCopy(imported),
+        drafts:
+          imported.drafts && typeof imported.drafts === "object"
+            ? deepCopy(imported.drafts)
+            : {},
+      };
+      if (!clientBy(state.activeCustomerId)) state.activeCustomerId = null;
+    });
+    if (ok) {
+      closeModal();
+      ui.pendingImport = null;
+      ui.view = "pos";
+      ui.posStage = "choose";
+      renderAll();
+      toast("Տվյալները հաջողությամբ վերականգնվել են։");
+    }
+  }
+
+  // Մեկ event delegation՝ քարտերի ու մոդալների բոլոր կոճակների համար։
+  document.addEventListener("click", (event) => {
+    if (event.target.classList.contains("modal-backdrop")) {
+      closeModal();
+      return;
+    }
+    const button = event.target.closest("[data-action]");
+    if (!button || button.disabled) return;
+    const action = button.dataset.action,
+      id = button.dataset.id;
+    switch (action) {
+      case "navigate":
+        ui.view = button.dataset.view;
+        if (ui.view === "pos") ui.posStage = "choose";
+        renderAll();
+        closeMenu();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        break;
+      case "toggle-menu":
+        toggleMenu();
+        break;
+      case "new-customer":
+        openCustomerForm();
+        break;
+      case "new-product":
+        openProductForm();
+        break;
+      case "select-client":
+        selectClient(id);
+        break;
+      case "focus-clients":
+        openClientPicker();
+        break;
+      case "change-client":
+        openClientPicker();
+        break;
+      case "select-category":
+        ui.category = button.dataset.category;
+        renderCategories();
+        renderProducts();
+        break;
+      case "toggle-stock-filter":
+        ui.stockOnly = !ui.stockOnly;
+        renderProducts();
+        break;
+      case "quick-add":
+        addItem(id);
+        break;
+      case "product-qty-increase":
+        setProductCardQty(id, (getDraft().items.find((i) => i.productId === id)?.qty || 0) + 1);
+        break;
+      case "product-qty-decrease":
+        setProductCardQty(id, (getDraft().items.find((i) => i.productId === id)?.qty || 0) - 1);
+        break;
+      case "product-details":
+        openProductDetails(id);
+        break;
+      case "close-modal":
+        closeModal();
+        break;
+      case "detail-increase":
+        updateDetailQty(ui.modalQty + 1);
+        break;
+      case "detail-decrease":
+        updateDetailQty(ui.modalQty - 1);
+        break;
+      case "detail-add":
+        updateDetailQty($("detail-qty")?.value);
+        addItem(ui.modalProductId, ui.modalQty);
+        break;
+      case "item-increase":
+        changeItemQty(
+          id,
+          (getDraft().items.find((i) => i.productId === id)?.qty || 0) + 1,
+        );
+        break;
+      case "item-decrease":
+        changeItemQty(
+          id,
+          (getDraft().items.find((i) => i.productId === id)?.qty || 0) - 1,
+        );
+        break;
+      case "item-remove":
+        changeItemQty(id, 0);
+        break;
+      case "clear-cart":
+        clearCart();
+        break;
+
+      case "payment-method":
+        saveChanges(() => {
+          ensureDraft().paymentMethod =
+            button.dataset.method === "transfer" ? "transfer" : "cash";
+        });
+        break;
+      case "confirm-order":
+        confirmOrder();
+        break;
+      case "show-invoice":
+        openInvoice(id);
+        break;
+      case "print-invoice":
+        window.print();
+        break;
+      case "customer-details":
+        openCustomerPage(id);
+        break;
+      case "open-customer-page":
+        openCustomerPage(id);
+        break;
+      case "back-customers":
+        ui.view = "customers";
+        renderAll();
+        break;
+      case "create-debt":
+        openCreateDebt(id);
+        break;
+      case "save-new-debt":
+        saveNewDebt(id);
+        break;
+      case "update-order-item": {
+        const field = document.querySelector(
+          `[data-profile-quantity="${CSS.escape(id)}"][data-index="${button.dataset.index}"]`,
+        );
+        updateConfirmedItem(id, button.dataset.index, field?.value);
+        break;
+      }
+      case "remove-order-item":
+        updateConfirmedItem(id, button.dataset.index, 0, true);
+        break;
+      case "edit-customer":
+        openCustomerForm(id);
+        break;
+      case "pay-customer":
+        openPaymentModal(id);
+        break;
+      case "payment-shortcut": {
+        const due = clientDebt(ui.modalProductId),
+          pct = Number(button.dataset.percent);
+        $("payment-amount").value =
+          pct === 100 ? due : Math.max(1, Math.round((due * pct) / 100));
+        updatePaymentPreview();
+        break;
+      }
+      case "save-payment":
+        savePayment(id);
+        break;
+      case "edit-product":
+        openProductForm(id);
+        break;
+      case "delete-product":
+        confirmDeleteProduct(id);
+        break;
+      case "delete-product-confirm":
+        deleteProduct(id);
+        break;
+      case "delete-customer":
+        confirmDeleteCustomer(id);
+        break;
+      case "delete-customer-confirm":
+        deleteCustomer(id);
+        break;
+      case "upload-product-image":
+        $("product-image-file")?.click();
+        break;
+      case "restock":
+        openRestock(id);
+        break;
+      case "export-json":
+        exportJson();
+        break;
+      case "export-csv":
+        exportCsv();
+        break;
+      case "import-json":
+        $("backup-file-input").click();
+        closeMenu();
+        break;
+      case "import-confirm":
+        applyBackup();
+        break;
+      case "reset-data":
+        confirmReset();
+        closeMenu();
+        break;
+      case "reset-confirm":
+        resetData();
+        break;
+      case "jump-to-order":
+        $("order-panel").scrollIntoView({ behavior: "smooth", block: "start" });
+        break;
+      default:
+        break;
+    }
+  });
+  $("sidebar-shade").addEventListener("click", closeMenu);
+
+  // Որոնումը կենդանի է՝ առանց էջը վերագործարկելու։
+  document.addEventListener("input", (event) => {
+    const t = event.target;
+    switch (t.id) {
+      case "quick-client-search":
+        ui.clientQuery = t.value;
+        renderClientsQuick();
+        break;
+      case "product-search":
+        ui.productQuery = t.value;
+        renderProducts();
+        break;
+      case "orders-search":
+        ui.ordersQuery = t.value;
+        renderOrders();
+        break;
+      case "customers-search":
+        ui.customersQuery = t.value;
+        renderCustomers();
+        break;
+      case "debts-search":
+        ui.debtsQuery = t.value;
+        renderDebts();
+        break;
+      case "stock-search":
+        ui.inventoryQuery = t.value;
+        renderStock();
+        break;
+      case "detail-qty":
+        if (t.value !== "") updateDetailQty(t.value);
+        break;
+      case "payment-amount":
+        updatePaymentPreview();
+        break;
+      case "cart-discount": {
+        const value = Number(t.value);
+        if (
+          t.value !== "" &&
+          Number.isInteger(value) &&
+          value >= 0 &&
+          value <= 100
+        ) {
+          if (
+            saveQuietly(() => {
+              ensureDraft().discount = value;
+            })
+          )
+            refreshCartAmounts();
+        }
+        break;
+      }
+      case "cart-advance": {
+        const value = Number(t.value),
+          maximum = draftDetails(getDraft()).total;
+        if (
+          t.value !== "" &&
+          Number.isInteger(value) &&
+          value >= 0 &&
+          value <= maximum
+        ) {
+          if (
+            saveQuietly(() => {
+              ensureDraft().paid = value;
+            })
+          )
+            refreshCartAmounts();
+        }
+        break;
+      }
+      case "cart-note":
+        saveQuietly(() => {
+          ensureDraft().note = t.value.slice(0, 500);
+        });
+        break;
+      default: {
+        if (t.dataset.cartQty) {
+          const product = productBy(t.dataset.cartQty),
+            value = Number(t.value);
+          if (
+            product &&
+            t.value !== "" &&
+            Number.isInteger(value) &&
+            value >= 1 &&
+            value <= product.stock
+          ) {
+            if (
+              saveQuietly(() => {
+                ensureDraft().items.find(
+                  (x) => x.productId === product.id,
+                ).qty = value;
+              })
+            )
+              refreshCartAmounts();
+          }
+        }
+        break;
+      }
+    }
+  });
+  document.addEventListener("change", async (event) => {
+    const t = event.target;
+    if (t.dataset.productQty) {
+      setProductCardQty(t.dataset.productQty, t.value);
+      return;
+    }
+    if (t.classList.contains("delivery-select")) {
+      const o = state.orders.find((x) => x.id === t.dataset.order);
+      const item = o?.items[Number(t.dataset.index)];
+      if (item)
+        saveChanges(() => {
+          item.deliveryStatus = t.value === "arrived" ? "arrived" : "road";
+        }, "Առաքման վիճակը պահպանվեց։");
+      return;
+    }
+    if (t.id === "product-image-file") {
+      try {
+        const data = await compressImage(t.files?.[0]);
+        if (ui.modalKind === "product-form" && $("product-photo-preview")) {
+          ui.productImage = data;
+          $("product-photo-preview").src = data;
+          toast("Նկարը պատրաստ է․ այն կպահպանվի ապրանքի հետ։");
+        }
+      } catch (err) {
+        toast(err.message || "Նկարի մշակումը ձախողվեց։", "error");
+      }
+      return;
+    }
+    if (t.id === "backup-file-input") {
+      await readBackup(t.files?.[0]);
+      t.value = "";
+      return;
+    }
+    if (t.id === "orders-filter") {
+      ui.ordersFilter = t.value;
+      renderOrders();
+      return;
+    }
+    if (t.id === "inventory-filter") {
+      ui.inventoryFilter = t.value;
+      renderStock();
+      return;
+    }
+    if (t.dataset.cartQty) {
+      const product = productBy(t.dataset.cartQty),
+        value = Number(t.value);
+      if (value === 0 && t.value !== "") {
+        changeItemQty(t.dataset.cartQty, 0);
+        return;
+      }
+      if (
+        !product ||
+        t.value === "" ||
+        !Number.isInteger(value) ||
+        value < 1 ||
+        value > product.stock
+      ) {
+        toast("Քանակը պետք է լինի պահեստում առկա դրական ամբողջ թիվ։", "error");
+        t.value =
+          getDraft().items.find((x) => x.productId === t.dataset.cartQty)
+            ?.qty || 1;
+      }
+      return;
+    }
+    if (t.id === "cart-discount") {
+      const val = Number(t.value);
+      if (t.value === "" || !Number.isInteger(val) || val < 0 || val > 100) {
+        toast("Զեղչը պետք է լինի 0–100%։", "error");
+        t.value = getDraft().discount || 0;
+      }
+      return;
+    }
+    if (t.id === "cart-advance") {
+      const val = Number(t.value),
+        total = draftDetails(getDraft()).total;
+      if (t.value === "" || !Number.isInteger(val) || val < 0 || val > total) {
+        toast(`Վճարումը պետք է լինի 0-ից ${money(total)}։`, "error");
+        t.value = getDraft().paid || 0;
+      }
+      return;
+    }
+  });
+  document.addEventListener("submit", (event) => {
+    const form = event.target;
+    if (!["product-form", "customer-form", "restock-form"].includes(form.id))
+      return;
+    event.preventDefault();
+    if (form.id === "product-form") saveProduct(form);
+    if (form.id === "customer-form") saveCustomer(form);
+    if (form.id === "restock-form") saveRestock();
+  });
+  // Esc փակում է պատուհանը, իսկ Tab-ը մնում է նույն պատուհանի ներսում։
+  document.addEventListener("keydown", (event) => {
+    const modal = $("modal-root").querySelector(".modal-dialog");
+    if (event.key === "Escape") {
+      if (modal) closeModal();
+      else closeMenu();
+    }
+    if (event.key !== "Tab" || !modal) return;
+    const els = [
+      ...modal.querySelectorAll(
+        'a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]):not([hidden]),select:not([disabled]),textarea:not([disabled])',
+      ),
+    ].filter((x) => x.getClientRects().length > 0);
+    if (!els.length) return;
+    if (event.shiftKey && document.activeElement === els[0]) {
+      event.preventDefault();
+      els[els.length - 1].focus();
+    } else if (
+      !event.shiftKey &&
+      document.activeElement === els[els.length - 1]
+    ) {
+      event.preventDefault();
+      els[0].focus();
+    }
+  });
+
+  // Մեկնարկ՝ տվյալների ընթերցում և ամբողջական արտապատկերում։
+  // Առաջին այցելության ժամանակ ստեղծում ենք երկու տարբեր ադմինների կոդերը։
+  // Այս տեղային մոդելը նախատեսված չէ իրական անվտանգության համար։
+  const authRoot = $("auth-root");
+  const getAccounts = () => {
+    try {
+      const a = JSON.parse(localStorage.getItem(ACCOUNTS_KEY));
+      return Array.isArray(a) && a.length === 2 ? a : null;
+    } catch {
+      return null;
+    }
+  };
+  const secureHash = async (pin, salt) => {
+    if (!window.crypto?.subtle)
+      throw new Error(
+        "Բրաուզերում գաղտնագրման հնարավորությունը հասանելի չէ։ Բացեք կայքը HTTPS կամ localhost հասցեով։",
+      );
+    const bytes = new TextEncoder().encode(pin);
+    const key = await crypto.subtle.importKey("raw", bytes, "PBKDF2", false, [
+      "deriveBits",
+    ]);
+    const result = await crypto.subtle.deriveBits(
+      {
+        name: "PBKDF2",
+        salt: Uint8Array.from(salt.match(/.{2}/g).map((x) => parseInt(x, 16))),
+        iterations: 150000,
+        hash: "SHA-256",
+      },
+      key,
+      256,
+    );
+    return Array.from(new Uint8Array(result), (x) =>
+      x.toString(16).padStart(2, "0"),
+    ).join("");
+  };
+  const randomSalt = () =>
+    Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) =>
+      x.toString(16).padStart(2, "0"),
+    ).join("");
+  const authMessage = (msg) => {
+    const el = $("auth-error");
+    if (el) {
+      el.textContent = msg;
+      el.hidden = !msg;
+    }
+  };
+  function authScreen() {
+    document.body.classList.add("auth-locked");
+    clearTimeout(syncTimer);
+    syncDirty = false;
+    signedInAdmin = null;
+    state = null;
+    STORAGE_KEY = null;
+    const accounts = getAccounts();
+    authRoot.classList.remove("hidden");
+    authRoot.innerHTML = `<div class="auth-card"><div class="auth-logo">◆ <b>HAK <span>GROUP</span></b></div><div class="auth-eyebrow">ԵՐԿՈՒ ԱԴՄԻՆ · ԱՌԱՆՁԻՆ ՏՎՅԱԼՆԵՐ</div><h1>${accounts ? "Մուտք ադմինի հաշիվ" : "Ստեղծել երկու ադմինների հաշիվները"}</h1><p>${accounts ? "Ընտրեք ձեր հաշիվը և գրեք ձեր անձնական մուտքի կոդը։" : "Առաջին գործարկումն է․ սահմանեք յուրաքանչյուր ադմինի անունն ու տարբեր մուտքի կոդերը։"}</p><form id="auth-form" autocomplete="off">${accounts ? `<label class="auth-label" for="auth-account">Ադմին</label><select id="auth-account" class="auth-input">${accounts.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("")}</select><label class="auth-label" for="auth-pin">Մուտքի կոդ</label><input id="auth-pin" class="auth-input" type="password" inputmode="numeric" minlength="6" maxlength="32" placeholder="Մուտքագրեք ձեր կոդը" required autocomplete="off">` : [1, 2].map((i) => `<div class="auth-setup-group"><span class="auth-account-number">Ադմին ${i}</span><label class="auth-label" for="auth-name-${i}">Անուն</label><input id="auth-name-${i}" class="auth-input" maxlength="60" value="Ադմին ${i}" required><label class="auth-label" for="auth-pin-${i}">Անձնական կոդ (առնվազն 6 նիշ)</label><input id="auth-pin-${i}" class="auth-input" type="password" inputmode="numeric" minlength="6" maxlength="32" pattern="[0-9]{6,32}" placeholder="Միայն թվեր" required autocomplete="new-password"></div>`).join("")}<p id="auth-error" class="auth-error" role="alert" hidden></p><button class="auth-submit" type="submit">${accounts ? "Մուտք գործել" : "Ստեղծել հաշիվները"}</button></form><div class="auth-foot">Այս տարբերակում տվյալները բաժանված են միայն տվյալ բրաուզերում։ Սա սերվերային անվտանգ մուտք չէ։</div></div>`;
+    $("auth-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const button = e.target.querySelector("button[type=submit]");
+      button.disabled = true;
+      authMessage("");
+      try {
+        if (!accounts) {
+          const pins = [$("auth-pin-1").value, $("auth-pin-2").value];
+          if (!pins.every((v) => /^\d{6,32}$/.test(v)))
+            throw Error("Կոդերը պետք է ունենան առնվազն 6 թվանշան։");
+          if (pins[0] === pins[1])
+            throw Error("Երկու ադմինների կոդերը պետք է տարբեր լինեն։");
+          const names = [
+            $("auth-name-1").value.trim(),
+            $("auth-name-2").value.trim(),
+          ];
+          if (!names[0] || !names[1])
+            throw Error("Նշեք երկու ադմինների անունները։");
+          const rows = [];
+          for (let i = 0; i < 2; i++) {
+            const salt = randomSalt();
+            rows.push({
+              id: `admin${i + 1}`,
+              name: names[i],
+              salt,
+              hash: await secureHash(pins[i], salt),
+            });
+          }
+          // Նախորդ ընդհանուր տվյալները տեղափոխվում են առաջին ադմինի մոտ։
+          const old = localStorage.getItem("buildmart_pos_v1");
+          if (old && !localStorage.getItem(adminStorageKey("admin1")))
+            localStorage.setItem(adminStorageKey("admin1"), old);
+          localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(rows));
+          authScreen();
+          authMessage("Հաշիվները ստեղծված են։ Ընտրեք ադմինին և մուտք գործեք։");
+        } else {
+          const acct = accounts.find((a) => a.id === $("auth-account").value);
+          const answer = await secureHash($("auth-pin").value, acct.salt);
+          if (answer !== acct.hash) throw Error("Մուտքի կոդը սխալ է։");
+          signedInAdmin = acct;
+          STORAGE_KEY = adminStorageKey(acct.id);
+          state = loadState();
+          authRoot.classList.add("hidden");
+          document.body.classList.remove("auth-locked");
+          $("sidebar-admin-name").textContent = acct.name;
+          $("topbar-admin-name").textContent = acct.name;
+          ui.view = "pos";
+          ui.posStage = "choose";
+          ui.clientQuery = "";
+          ui.productQuery = "";
+          ui.category = "all";
+          renderAll();
+          scheduleSheetsSync();
+          toast(`Բարի վերադարձ, ${acct.name}։`);
+        }
+      } catch (err) {
+        authMessage(err.message || "Մուտքը չհաջողվեց։");
+      } finally {
+        button.disabled = false;
+      }
+    });
+  }
+  $("logout-admin").addEventListener("click", () => {
+    closeModal();
+    authScreen();
+  });
+  authScreen();
+})();
