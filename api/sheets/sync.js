@@ -4,14 +4,20 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: "Արգելված մեթոդ" });
   }
 
-  const endpoint = process.env.GOOGLE_SCRIPT_URL || "";
-  const secret = process.env.GOOGLE_SYNC_SECRET || "";
+  const endpoint = (process.env.GOOGLE_SCRIPT_URL || "").trim();
+  const secret = (process.env.GOOGLE_SYNC_SECRET || process.env.SYNC_SECRET || "").trim();
   const configured =
     /^https:\/\/script\.google\.com\/macros\/s\//.test(endpoint) &&
     secret.length >= 20;
 
   if (!configured) {
-    return res.status(503).json({ error: "Google Sheets կապը կարգավորված չէ։" });
+    console.error("Sheets sync config error:", {
+      hasUrl: Boolean(endpoint),
+      secretLen: secret.length,
+    });
+    return res.status(503).json({
+      error: "Google Sheets կապը կարգավորված չէ (ստուգեք GOOGLE_SCRIPT_URL և GOOGLE_SYNC_SECRET)։",
+    });
   }
 
   let payload = req.body;
@@ -51,17 +57,23 @@ export default async function handler(req, res) {
     try {
       result = JSON.parse(text);
     } catch {
-      throw new Error(
-        "Apps Script-ը JSON պատասխան չի տվել։ Ստուգեք Web app հասցեն և հասանելիությունը։"
-      );
+      console.error("Apps Script non-JSON response:", text.slice(0, 500));
+      return res.status(502).json({
+        error: "Apps Script-ը JSON չվերադարձրեց (ստուգեք deployment-ի հասանելիությունը՝ «Все»):",
+        raw: text.slice(0, 200),
+      });
     }
 
     if (!response.ok || result.ok !== true) {
-      throw new Error(result.error || `HTTP ${response.status}`);
+      console.error("Apps Script returned error:", result);
+      return res.status(502).json({
+        error: result.error || `Apps Script HTTP ${response.status}`,
+      });
     }
 
     return res.status(200).json({ ok: true, updatedAt: result.updatedAt });
   } catch (err) {
+    console.error("Sheets sync fetch failed:", err);
     return res
       .status(502)
       .json({ error: err?.message || "Սերվերի սխալ" });
