@@ -1,6 +1,6 @@
 /* ==========================================================
-   BuildMart · Վաճառքի կառավարման համակարգ
-   Գույներ, կառուցվածք, քարտեր, պատուհաններ և responsive դիզայն
+   BuildMart Â· ÕŽÕ¡Õ³Õ¡Õ¼Ö„Õ« Õ¯Õ¡Õ¼Õ¡Õ¾Õ¡Ö€Õ´Õ¡Õ¶ Õ°Õ¡Õ´Õ¡Õ¯Õ¡Ö€Õ£
+   Ô³Õ¸Ö‚ÕµÕ¶Õ¥Ö€, Õ¯Õ¡Õ¼Õ¸Ö‚ÖÕ¾Õ¡Õ®Ö„, Ö„Õ¡Ö€Õ¿Õ¥Ö€, ÕºÕ¡Õ¿Õ¸Ö‚Õ°Õ¡Õ¶Õ¶Õ¥Ö€ Ö‡ responsive Õ¤Õ«Õ¦Õ¡ÕµÕ¶
    ========================================================== */
 :root {
   color-scheme: light;
@@ -40,7 +40,7 @@ svg { display:inline-block; width:20px;height:20px;flex:none;vertical-align:midd
 .hidden { display:none !important; }
 .sr-only { position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0; }
 
-/* Ձախ ընտրացանկ */
+/* ÕÕ¡Õ­ Õ¨Õ¶Õ¿Ö€Õ¡ÖÕ¡Õ¶Õ¯ */
 .sidebar { width:var(--sidebar-width); background:var(--sidebar); color:#a9b6c9;position:fixed;inset:0 auto 0 0;display:flex;flex-direction:column;z-index:55;padding:26px 14px 18px;overflow:auto;scrollbar-width:thin;scrollbar-color:#39445a transparent; }
 .brand { display:flex;gap:12px;align-items:center;padding:0 12px 41px;color:#fff; }
 .brand-mark { width:42px;height:42px;display:grid;place-items:center;flex:none; }
@@ -66,7 +66,7 @@ svg { display:inline-block; width:20px;height:20px;flex:none;vertical-align:midd
 .online-dot { margin-left:auto; width:8px;height:8px;background:#34d399;border-radius:50%;box-shadow:0 0 0 3px #144b42; }
 .sidebar-shade { display:none; }
 
-/* Վերևի գոտի և հիմնական բովանդակություն */
+/* ÕŽÕ¥Ö€Ö‡Õ« Õ£Õ¸Õ¿Õ« Ö‡ Õ°Õ«Õ´Õ¶Õ¡Õ¯Õ¡Õ¶ Õ¢Õ¸Õ¾Õ¡Õ¶Õ¤Õ¡Õ¯Õ¸Ö‚Õ©ÕµÕ¸Ö‚Õ¶ */
 .app-shell { margin-left:var(--sidebar-width);min-height:100vh; }
 .topbar { height:73px;background:rgba(255,255,255,.88);backdrop-filter:blur(16px);border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 32px;position:sticky;top:0;z-index:25; }
 .topbar-start,.topbar-actions { display:flex;align-items:center;gap:15px; }
@@ -103,7 +103,7 @@ h1,h2,h3,p { margin-top:0; }
 .icon-button svg { width:18px;height:18px; }
 .icon-button:hover { background:#f8fafc; }
 
-/* 4 KPI քարտեր */
+/* 4 KPI Ö„Õ¡Ö€Õ¿Õ¥Ö€ */
 .kpi-row { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:23px; }
 .kpi-card { background:#fff;border:1px solid #e9edf3;box-shadow:var(--shadow);border-radius:var(--radius);min-height:124px;padding:19px 19px 17px;display:flex;justify-content:space-between;position:relative;overflow:hidden; }
 .kpi-card:after { content:"";position:absolute;right:-18px;bottom:-34px;border-radius:50%;width:115px;height:115px;background:radial-gradient(circle,rgba(248,250,252,.75),transparent 71%);pointer-events:none; }
@@ -117,7 +117,7 @@ h1,h2,h3,p { margin-top:0; }
 .kpi-icon.red { background:#fff1f2;color:#f43f5e; }
 .kpi-icon.green { background:#ecfdf5;color:#059669; }
 
-/* Ընտրված հաճախորդ */
+/* Ô¸Õ¶Õ¿Ö€Õ¾Õ¡Õ® Õ°Õ¡Õ³Õ¡Õ­Õ¸Ö€Õ¤ */
 .surface-card { background:#fff;border:1px solid #e5eaf1;box-shadow:var(--shadow);border-radius:var(--radius); }
 .client-picker { padding:22px;margin-bottom:23px;background:linear-gradient(120deg,#fff 66%,#fff9f3 100%);scroll-margin-top:96px; }
 .section-heading-row,.catalog-heading,.section-title-wrap { display:flex;align-items:center; }
@@ -149,7 +149,7 @@ h1,h2,h3,p { margin-top:0; }
 .choice-check svg { width:12px;height:12px;stroke-width:3; }
 .empty-mini { color:#7e8da2;padding:24px 12px;background:rgba(248,250,252,.85);border:1px dashed #d7dfe9;border-radius:12px;grid-column:1/-1;text-align:center; }
 
-/* Կատալոգ և պատվերի աջ վահանակ */
+/* Ô¿Õ¡Õ¿Õ¡Õ¬Õ¸Õ£ Ö‡ ÕºÕ¡Õ¿Õ¾Õ¥Ö€Õ« Õ¡Õ» Õ¾Õ¡Õ°Õ¡Õ¶Õ¡Õ¯ */
 .workspace-grid { display:grid;grid-template-columns:minmax(0,1fr) 352px;gap:19px;align-items:start; }
 .catalog-area { min-width:0; }
 .catalog-heading { margin:7px 0 18px; }
@@ -261,7 +261,7 @@ h1,h2,h3,p { margin-top:0; }
 .order-hint { font-size:9.5px;color:#a3b0bd;text-align:center;margin:10px 0 0;line-height:1.55; }
 .mobile-order-shortcut { display:none; }
 
-/* Աղյուսակներ և երկրորդական էջեր */
+/* Ô±Õ²ÕµÕ¸Ö‚Õ½Õ¡Õ¯Õ¶Õ¥Ö€ Ö‡ Õ¥Ö€Õ¯Ö€Õ¸Ö€Õ¤Õ¡Õ¯Õ¡Õ¶ Õ§Õ»Õ¥Ö€ */
 .panel-table { overflow:hidden; }
 .list-tools { padding:22px 23px;display:flex;gap:18px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line); }
 .list-tools h2 { margin-bottom:7px; }
@@ -297,7 +297,7 @@ h1,h2,h3,p { margin-top:0; }
 .debt-summary .debt-summary-note { font-size:11px;color:#cad4e3;position:relative;z-index:1; }
 .main-footer { display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:10px;color:#acb6c2;padding:27px 1px 0; }
 
-/* Մոդալ պատուհաններ */
+/* Õ„Õ¸Õ¤Õ¡Õ¬ ÕºÕ¡Õ¿Õ¸Ö‚Õ°Õ¡Õ¶Õ¶Õ¥Ö€ */
 .modal-root { position:relative;z-index:100; }
 .modal-backdrop { position:fixed;inset:0;background:rgba(13,27,48,.65);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:22px;z-index:100;animation:backdrop-in .19s ease both; }
 .modal-dialog { width:min(100%,610px);max-height:min(93vh,850px);background:#fff;border-radius:19px;box-shadow:var(--shadow-float);overflow:hidden;display:flex;flex-direction:column;animation:modal-in .2s cubic-bezier(.2,.8,.2,1) both; }
@@ -379,7 +379,7 @@ h1,h2,h3,p { margin-top:0; }
 .history-row span { color:#93a1b0;font-size:10px; }
 .history-row .history-amount { color:#253851;font-size:12px;font-weight:850; }
 
-/* Հաշիվ-կտրոն */
+/* Õ€Õ¡Õ·Õ«Õ¾-Õ¯Õ¿Ö€Õ¸Õ¶ */
 .invoice-paper { background:#fff;color:#1e293b;max-width:720px;margin:0 auto; }
 .invoice-heading { display:flex;align-items:flex-start;justify-content:space-between;gap:13px;border-bottom:2px solid #1e293b;padding-bottom:19px;margin-bottom:18px; }
 .invoice-mark { font-size:23px;font-weight:950;letter-spacing:.5px; }
@@ -405,7 +405,7 @@ h1,h2,h3,p { margin-top:0; }
 .invoice-footer-note { text-align:center;border-top:1px solid #e6ecf1;margin-top:28px;padding-top:17px;color:#8896a7;font-size:10px;line-height:1.75; }
 .confirm-copy { font-size:12px;color:#6e8195;line-height:1.8;margin:0; }
 
-/* Toast ծանուցումներ */
+/* Toast Õ®Õ¡Õ¶Õ¸Ö‚ÖÕ¸Ö‚Õ´Õ¶Õ¥Ö€ */
 .toast-root { position:fixed;z-index:150;right:20px;bottom:20px;display:grid;gap:9px;max-width:min(370px,calc(100vw - 32px));pointer-events:none; }
 .toast { display:flex;gap:10px;align-items:center;min-width:260px;max-width:100%;border:1px solid #e4eaf1;background:#fff;box-shadow:0 14px 50px rgba(15,23,42,.18);border-radius:12px;padding:13px 15px;font-size:11.5px;line-height:1.45;font-weight:720;color:#314158;animation:toast-in .22s ease both; }
 .toast svg { width:19px;height:19px;flex:none; }
@@ -424,7 +424,7 @@ h1,h2,h3,p { margin-top:0; }
 @media (max-width:440px) { .demo-pill {font-size:9px;padding:8px;}.kpi-row {gap:9px;}.kpi-card {min-height:111px;padding:13px;}.kpi-card strong {font-size:19px;}.kpi-label {font-size:10px;}.kpi-foot {font-size:9px;}.kpi-icon {width:30px;height:30px;}.kpi-icon svg {width:17px;height:17px;}.client-choice {padding:11px 8px;gap:7px;}.client-avatar {width:31px;height:31px;font-size:11px;}.client-choice-info strong {font-size:10px;}.client-choice-info small {font-size:9px;}.product-visual {height:115px;}.product-stock-badge {top:7px;left:7px;font-size:8.5px;padding:5px 7px;}.product-category {font-size:9px;}.product-name {min-height:49px;}.product-card-actions .button {gap:4px;padding:9px 5px;}.product-card-actions .details-only {max-width:34px;min-width:34px;}.category-chip {padding:8px 10px;}.form-grid {grid-template-columns:1fr 1fr;gap:10px;}.form-field .full {grid-column:1/-1;}.payment-hero strong {font-size:20px;}.invoice-info {grid-template-columns:1fr 1fr;}.invoice-number strong {font-size:13px;}.modal-header h2 {font-size:16px;}.modal-header p {font-size:10px;}.modal-title-side {gap:9px;}.modal-heading-icon {width:36px;height:36px;}.modal-footer .button {padding:10px 11px;font-size:10px;} }
 @media (prefers-reduced-motion:reduce) { *,*::before,*::after { animation-duration:.01ms !important;transition-duration:.01ms !important;scroll-behavior:auto !important; } }
 
-/* Տպման առանձին տեսքը. կտրոնը չի ներառում ադմին վահանակը */
+/* ÕÕºÕ´Õ¡Õ¶ Õ¡Õ¼Õ¡Õ¶Õ±Õ«Õ¶ Õ¿Õ¥Õ½Ö„Õ¨. Õ¯Õ¿Ö€Õ¸Õ¶Õ¨ Õ¹Õ« Õ¶Õ¥Ö€Õ¡Õ¼Õ¸Ö‚Õ´ Õ¡Õ¤Õ´Õ«Õ¶ Õ¾Õ¡Õ°Õ¡Õ¶Õ¡Õ¯Õ¨ */
 @media print {
   @page { size:A4; margin:15mm; }
   html,body { background:#fff !important;min-width:0 !important; }
@@ -436,7 +436,7 @@ h1,h2,h3,p { margin-top:0; }
   .invoice-paper { max-width:none !important; }
   .modal-dialog:not(.printable-invoice) { display:none !important; }
 }
-/* Ակտիվ հաճախորդի վերջին երկու պատվերները՝ արագ դիտման համար */
+/* Ô±Õ¯Õ¿Õ«Õ¾ Õ°Õ¡Õ³Õ¡Õ­Õ¸Ö€Õ¤Õ« Õ¾Õ¥Ö€Õ»Õ«Õ¶ Õ¥Ö€Õ¯Õ¸Ö‚ ÕºÕ¡Õ¿Õ¾Õ¥Ö€Õ¶Õ¥Ö€Õ¨Õ Õ¡Ö€Õ¡Õ£ Õ¤Õ«Õ¿Õ´Õ¡Õ¶ Õ°Õ¡Õ´Õ¡Ö€ */
 .cart-customer-history { margin-top:13px; border-top:1px dashed #e2e8f0;padding-top:11px; }
 .cart-customer-history > span { display:block;color:#91a0b1;font-size:9.5px;font-weight:760;margin-bottom:7px; }
 .cart-customer-history button { display:flex;align-items:center;gap:7px;width:100%;background:transparent;border:0;padding:5px 0;font-size:9.5px;color:#77869a;text-align:left; }
@@ -444,7 +444,7 @@ h1,h2,h3,p { margin-top:0; }
 .cart-customer-history button strong { margin-left:auto;color:#30435b;font-size:10px; }
 .cart-customer-history svg { width:13px;height:13px; }
 
-/* Երկու ադմինի մուտքի առանձին, մաքուր էկրան */
+/* ÔµÖ€Õ¯Õ¸Ö‚ Õ¡Õ¤Õ´Õ«Õ¶Õ« Õ´Õ¸Ö‚Õ¿Ö„Õ« Õ¡Õ¼Õ¡Õ¶Õ±Õ«Õ¶, Õ´Õ¡Ö„Õ¸Ö‚Ö€ Õ§Õ¯Ö€Õ¡Õ¶ */
 body.auth-locked {overflow:hidden;}
 body.auth-locked > :not(#auth-root) {visibility:hidden;}
 .auth-root {position:fixed;inset:0;z-index:9999;overflow-y:auto;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 12% 10%,#243753 0,#101c30 45%,#0f172a 100%);padding:28px 16px;}
@@ -456,7 +456,7 @@ body.auth-locked > :not(#auth-root) {visibility:hidden;}
 .auth-label{display:block;font-weight:750;font-size:12px;color:#334155;margin:15px 0 8px}.auth-input{display:block;width:100%;padding:13px 14px;border:1px solid #d9e2ed;border-radius:12px;background:#f8fafc;color:#0f172a;outline:none}.auth-input:focus{border-color:#f97316;box-shadow:0 0 0 3px #ffedd5}
 .auth-setup-group{border:1px solid #e2e8f0;padding:15px;border-radius:15px;margin-top:12px}.auth-account-number{font-weight:850;color:#f97316}.auth-error{color:#be123c!important;background:#fff1f2;padding:10px 13px;margin:15px 0!important;border-radius:10px;font-size:12px}.auth-submit{border:0;border-radius:12px;background:#f97316;color:#fff;font-weight:800;width:100%;min-height:48px;margin-top:20px}.auth-submit:hover{background:#ea580c}.auth-submit:disabled{opacity:.6}.auth-foot{margin-top:17px;color:#94a3b8;font-size:11px;line-height:1.65}.logout-button{background:#26354a;color:#fed7aa;border:1px solid #40516b;border-radius:8px;padding:8px;font-size:10px;white-space:nowrap}.logout-button:hover{background:#334155}
 
-/* Ապրանքի ջնջում՝ հստակ, անվտանգ հաստատման պատուհան */
+/* Ô±ÕºÖ€Õ¡Õ¶Ö„Õ« Õ»Õ¶Õ»Õ¸Ö‚Õ´Õ Õ°Õ½Õ¿Õ¡Õ¯, Õ¡Õ¶Õ¾Õ¿Õ¡Õ¶Õ£ Õ°Õ¡Õ½Õ¿Õ¡Õ¿Õ´Õ¡Õ¶ ÕºÕ¡Õ¿Õ¸Ö‚Õ°Õ¡Õ¶ */
 .button-delete-product {display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:9px 13px;border:1px solid #fecdd3;border-radius:10px;background:#fff1f2;color:#be123c;font-weight:700;cursor:pointer;transition:background .15s,color .15s;}
 .button-delete-product:hover {background:#be123c;color:#fff;border-color:#be123c;}
 .delete-product-confirm {text-align:center;padding:8px 4px 12px;}
@@ -470,7 +470,7 @@ body.auth-locked > :not(#auth-root) {visibility:hidden;}
 @media(max-width:640px){.delete-product-card {gap:10px}.delete-product-image {width:65px;height:65px}}
 
 /* =============================================================
-   Հաճախորդի ընտրություն՝ որպես պատվերից առանձին առաջին էկրան
+   Õ€Õ¡Õ³Õ¡Õ­Õ¸Ö€Õ¤Õ« Õ¨Õ¶Õ¿Ö€Õ¸Ö‚Õ©ÕµÕ¸Ö‚Õ¶Õ Õ¸Ö€ÕºÕ¥Õ½ ÕºÕ¡Õ¿Õ¾Õ¥Ö€Õ«Ö Õ¡Õ¼Õ¡Õ¶Õ±Õ«Õ¶ Õ¡Õ¼Õ¡Õ»Õ«Õ¶ Õ§Õ¯Ö€Õ¡Õ¶
    ============================================================= */
 #view-pos #client-picker.hidden,
 #view-pos #sales-workspace.hidden,
@@ -503,20 +503,20 @@ body.auth-locked > :not(#auth-root) {visibility:hidden;}
 @media(max-width:900px) {#view-pos #client-picker:not(.hidden) .client-choices {grid-template-columns:repeat(2,minmax(0,1fr));}}
 @media(max-width:540px) {#view-pos #client-picker:not(.hidden) {margin-top:5px;padding:18px;}#view-pos #client-picker:not(.hidden) .client-choices {grid-template-columns:1fr;}#view-pos #client-picker:not(.hidden) .client-choice {min-height:77px;} .selected-customer-bar {align-items:stretch;flex-direction:column;} .selected-customer-bar .button {width:100%;justify-content:center;}}
 
-/* Hak Group — վճարման երկու հստակ եղանակները */
+/* Hak Group â€” Õ¾Õ³Õ¡Ö€Õ´Õ¡Õ¶ Õ¥Ö€Õ¯Õ¸Ö‚ Õ°Õ½Õ¿Õ¡Õ¯ Õ¥Õ²Õ¡Õ¶Õ¡Õ¯Õ¶Õ¥Ö€Õ¨ */
 .payment-methods {display:grid;grid-template-columns:1fr 1fr;gap:9px;}
 .payment-method {min-height:45px;display:flex;align-items:center;justify-content:center;gap:8px;border:1px solid #dce5ee;border-radius:11px;background:white;color:#516277;font-weight:750;font-size:12px;transition:background .15s,border-color .15s;}
 .payment-method:hover {background:#fff7ed;border-color:#fdba74;}
 .payment-method.selected {background:#fff1e7;color:#c2410c;border:2px solid #f97316;box-shadow:0 4px 12px rgba(249,115,22,.09);}
 .payment-method svg{width:17px;height:17px;}
 
-/* Հաճախորդի սեփական էջ */
+/* Õ€Õ¡Õ³Õ¡Õ­Õ¸Ö€Õ¤Õ« Õ½Õ¥ÖƒÕ¡Õ¯Õ¡Õ¶ Õ§Õ» */
 .profile-head{display:flex;justify-content:space-between;gap:24px;align-items:center;padding:23px;margin-bottom:24px}
 .profile-person{display:flex;align-items:center;gap:15px;margin-top:22px}.profile-person .client-avatar{width:54px;height:54px;font-size:19px}.profile-person h2{margin:0 0 6px;font-size:21px}.profile-person p{margin:0;color:#64748b}.profile-numbers{display:flex;gap:20px;flex-wrap:wrap}.profile-numbers>div{padding:12px;min-width:115px;background:#f8fafc;border-radius:12px}.profile-numbers small{display:block;color:#64748b;margin-bottom:8px}.profile-numbers strong{font-size:17px}
 .profile-heading{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-bottom:16px}.profile-heading h2{font-size:18px;margin:0 0 6px}.profile-heading p{font-size:12px;color:#64748b;margin:0}.profile-order{margin-bottom:16px;overflow:hidden}.profile-order-head,.profile-order-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:17px 20px;background:#fafbfd}.profile-order-head>div{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.profile-order-head small{color:#64748b}.profile-order-footer{color:#475569;font-size:12px;border-top:1px solid #edf2f7}.profile-items{padding:0 20px}.profile-item{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:15px 0;border-bottom:1px solid #edf2f7}.profile-item:last-child{border:0}.profile-item-title{display:grid;gap:7px;min-width:130px}.profile-item-title strong{font-size:12px;color:#0f172a}.profile-item-title small{font-size:11px;color:#64748b}.profile-item-controls{display:flex;align-items:end;gap:9px;flex-wrap:wrap}.profile-item-controls label{display:grid;gap:6px;font-size:10px;color:#64748b}.profile-item-controls input,.profile-item-controls select{height:36px;border:1px solid #dbe3ed;border-radius:9px;background:white;color:#1e293b;padding:0 10px}.profile-item-controls input{width:75px}.profile-pad{padding:30px}
 @media(max-width:1050px){.profile-head,.profile-item{align-items:stretch;flex-direction:column}.profile-heading{align-items:flex-start;flex-direction:column}.profile-item-controls{justify-content:flex-start}}
 
-/* Google Sheets կապի ցուցիչ */
+/* Google Sheets Õ¯Õ¡ÕºÕ« ÖÕ¸Ö‚ÖÕ«Õ¹ */
 .sheets-status{border:1px solid #dbe4ee;background:#f8fafc;color:#64748b;border-radius:9px;padding:9px 11px;font-size:11px;font-weight:750;white-space:nowrap;cursor:pointer;}
 .sheets-status[data-status="ready"]{color:#087855;background:#eafcf3;border-color:#bbefd6;}
 .sheets-status[data-status="waiting"]{color:#a45b0d;background:#fff7ed;border-color:#ffdfbd;}
@@ -524,7 +524,7 @@ body.auth-locked > :not(#auth-root) {visibility:hidden;}
 @media(max-width:720px){.sheets-status{font-size:9px;padding:6px;max-width:130px;white-space:normal;}}
 
 /* ==========================================================
-   Գնման էջի անընդհատ տեսանելի ընդհանուր գումարը
+   Ô³Õ¶Õ´Õ¡Õ¶ Õ§Õ»Õ« Õ¡Õ¶Õ¨Õ¶Õ¤Õ°Õ¡Õ¿ Õ¿Õ¥Õ½Õ¡Õ¶Õ¥Õ¬Õ« Õ¨Õ¶Õ¤Õ°Õ¡Õ¶Õ¸Ö‚Ö€ Õ£Õ¸Ö‚Õ´Õ¡Ö€Õ¨
    ========================================================== */
 body.has-persistent-total .main-content { padding-bottom: 120px; }
 .persistent-order-total {
@@ -563,7 +563,7 @@ body.has-persistent-total .main-content { padding-bottom: 120px; }
   .persistent-total-caption {font-size: 10px;}
   .persistent-total-text strong {font-size: 24px;}
   .persistent-total-button {padding: 11px 13px;min-height: 42px;font-size: 11px;}
-  /* Հին շարժական զամբյուղի կոճակը չենք ծածկում։ */
+  /* Õ€Õ«Õ¶ Õ·Õ¡Ö€ÕªÕ¡Õ¯Õ¡Õ¶ Õ¦Õ¡Õ´Õ¢ÕµÕ¸Ö‚Õ²Õ« Õ¯Õ¸Õ³Õ¡Õ¯Õ¨ Õ¹Õ¥Õ¶Ö„ Õ®Õ¡Õ®Õ¯Õ¸Ö‚Õ´Ö‰ */
   .mobile-order-shortcut:not(.hidden) {bottom: 105px;}
 }
 
@@ -621,7 +621,7 @@ body.has-persistent-total .main-content { padding-bottom: 120px; }
 @media print{.persistent-order-total{display:none!important;}}
 
 
-/* Քանակի կառավարում հենց ապրանքի քարտի վրա */
+/* Õ”Õ¡Õ¶Õ¡Õ¯Õ« Õ¯Õ¡Õ¼Õ¡Õ¾Õ¡Ö€Õ¸Ö‚Õ´ Õ°Õ¥Õ¶Ö Õ¡ÕºÖ€Õ¡Õ¶Ö„Õ« Ö„Õ¡Ö€Õ¿Õ« Õ¾Ö€Õ¡ */
 .product-in-cart {border-color:#fdba74;box-shadow:0 0 0 1px #ffedd5,0 7px 20px rgba(249,115,22,.07);}
 .product-quantity-label{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;font-weight:760;color:#475569;margin-bottom:8px;}
 .product-quantity-label span{font-size:10px;color:#94a3b8;font-weight:600;}
@@ -644,3 +644,25 @@ body.has-persistent-total .main-content { padding-bottom: 120px; }
  .product-line-summary strong{font-size:12px;}
  .product-quantity-label{font-size:10px;}
 }
+
+/* Ô±Õ¼Õ¡Õ¶Õ±Õ«Õ¶ Õ¾Õ¡Õ³Õ¡Õ¼Ö„Õ« Õ¡Ö€Õ¤ÕµÕ¸Ö‚Õ¶Ö„Õ¶Õ¥Ö€Õ« Õ§Õ» */
+.report-head{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:23px 26px;margin-bottom:18px;flex-wrap:wrap}
+.report-head h2{font-size:22px;margin:7px 0 8px;color:#13243b}
+.report-head p{margin:0;color:#64748b;font-size:12px;max-width:640px;line-height:1.65}
+.report-eyebrow{font-size:10px;font-weight:800;color:#f97316;letter-spacing:1.25px}
+.report-date-controls{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+.report-date-controls label{font-size:11px;font-weight:750;color:#475569}
+.report-date-controls input{min-height:42px;background:white;border:1px solid #dbe3ed;border-radius:10px;padding:8px 11px;color:#1e293b;font:inherit}
+.report-secondary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;margin-bottom:19px}
+.report-detail-card{background:#fff;border:1px solid #e5eaf1;border-radius:13px;padding:17px;display:flex;flex-direction:column;gap:9px;min-width:0;box-shadow:var(--shadow)}
+.report-detail-card span{font-size:11px;color:#64748b;line-height:1.5}
+.report-detail-card strong{font-size:20px;color:#17283e;overflow-wrap:anywhere}
+.report-grid{display:grid;grid-template-columns:1fr 1fr;gap:17px;align-items:start}
+.report-grid .data-table{min-width:520px}
+.report-panel-head{padding:19px 20px;border-bottom:1px solid #e9edf3}
+.report-panel-head h2{margin:0 0 6px;font-size:15px;color:#17283e}
+.report-panel-head p{margin:0;font-size:11px;color:#8292a5;line-height:1.5}
+.report-empty{padding:30px 18px;color:#64748b;text-align:center;font-size:12px}
+@media(max-width:1200px){.report-grid{grid-template-columns:1fr}}
+@media(max-width:720px){.report-head{padding:18px}.report-head h2{font-size:19px}.report-date-controls{width:100%}.report-date-controls input{flex:1;min-width:0}.report-secondary{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.report-detail-card{padding:13px}.report-detail-card strong{font-size:16px}.report-grid{gap:12px}}
+@media(max-width:390px){.report-secondary{grid-template-columns:1fr 1fr}.report-detail-card strong{font-size:14px}}

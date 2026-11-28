@@ -603,6 +603,7 @@
     productImage: null,
     pendingImport: null,
     activityMonth: "",
+    reportDate: "",
   };
   let previousFocus = null;
   let toastTimer = 0;
@@ -973,6 +974,7 @@
     }, 3800);
   }
   const pageMeta = {
+    reports: ["Արդյունքներ և վիճակագրություն", "Ընտրեք օրը և դիտեք վաճառքը, պատվերները, վճարումները և ապրանքների շարժը։"],
     pos: [
       "Վաճառքի վահանակ",
       "Ընտրեք հաճախորդին, ավելացրեք ապրանքները և գրանցեք վաճառքը։",
@@ -1019,6 +1021,7 @@
     ).length;
     renderPosStage();
     renderKpis();
+    renderReportDetails();
     renderClientsQuick();
     renderCategories();
     renderProducts();
@@ -1043,7 +1046,6 @@
     $("client-picker").classList.toggle("hidden", shopping);
     $("sales-workspace").classList.toggle("hidden", choosing);
     $("selected-customer-bar").classList.toggle("hidden", !shopping);
-    $("kpi-row").classList.toggle("hidden", choosing);
     if (shopping && customer) {
       const debt = clientDebt(customer.id);
       $("selected-customer-bar").innerHTML =
@@ -1070,47 +1072,61 @@
       100,
     );
   }
-  function renderKpis() {
-    const todayOrders = state.orders.filter((o) => todayMatch(o.createdAt));
-    const sales = todayOrders.reduce((sum, o) => sum + o.total, 0);
-    const low = state.products.filter((p) => stockKind(p) !== "ok").length;
-    const cards = [
-      [
-        "Օրվա ընդհանուր վաճառք",
-        money(sales),
-        "Այսօրվա պատվերների արժեքը",
-        "trending-up",
-        "blue",
-      ],
-      [
-        "Գրանցված պատվերներ",
-        num(state.orders.length),
-        "Ընդհանուր պատվերներ",
-        "receipt",
-        "orange",
-      ],
-      [
-        "Հաճախորդների պարտք",
-        money(totalDebt()),
-        "Ընդհանուր չմարված գումարը",
-        "wallet",
-        "red",
-      ],
-      [
-        "Վերջացող ապրանքներ",
-        num(low),
-        "Քիչ մնացորդ կամ սպառված",
-        "alert-triangle",
-        "green",
-      ],
-    ];
-    $("kpi-row").innerHTML = cards
-      .map(
-        ([label, value, description, ico, color]) =>
-          `<article class="kpi-card"><div><div class="kpi-label">${label}</div><strong>${value}</strong><div class="kpi-foot">${description}</div></div><span class="kpi-icon ${color}">${icon(ico)}</span></article>`,
-      )
-      .join("");
+  function localDayKey(value) {
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return "";
+    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
   }
+  const selectedReportDate = () => ui.reportDate || localDayKey(new Date());
+  function reportDayOrders() {
+    const day=selectedReportDate();
+    return state.orders.filter(o=>localDayKey(o.createdAt)===day);
+  }
+  function renderKpis() {
+    const daily=reportDayOrders();
+    const sales=daily.reduce((sum,o)=>sum+Number(o.total||0),0);
+    const low=state.products.filter(p=>stockKind(p)!=="ok").length;
+    const cards=[
+      ["Ընտրված օրվա վաճառք",money(sales),`${daily.length} պատվերի ընդհանուր արժեքը`,"trending-up","blue"],
+      ["Գրանցված պատվերներ",num(state.orders.length),`${daily.length} պատվեր՝ ընտրված օրը`,"receipt","orange"],
+      ["Հաճախորդների պարտք",money(totalDebt()),"Ընդհանուր չմարված պարտքը՝ այս պահին","wallet","red"],
+      ["Վերջացող ապրանքներ",num(low),"Քիչ մնացորդ կամ սպառված՝ այս պահին","alert-triangle","green"]
+    ];
+    $("kpi-row").innerHTML=cards.map(([label,value,description,ico,color])=>`<article class="kpi-card"><div><div class="kpi-label">${label}</div><strong>${value}</strong><div class="kpi-foot">${description}</div></div><span class="kpi-icon ${color}">${icon(ico)}</span></article>`).join("");
+  }
+  function renderReportDetails() {
+    const input=$("report-date");if(!input)return;
+    const day=selectedReportDate();
+    if(input.value!==day)input.value=day;
+    const daily=reportDayOrders();
+    const total=daily.reduce((sum,o)=>sum+Number(o.total||0),0);
+    const paid=daily.reduce((sum,o)=>sum+paidAmount(o),0);
+    const unpaid=daily.reduce((sum,o)=>sum+orderDebt(o),0);
+    const quantity=daily.reduce((sum,o)=>sum+(o.items||[]).reduce((n,it)=>n+Number(it.qty||0),0),0);
+    const cash=daily.filter(o=>o.paymentMethod==="cash").reduce((sum,o)=>sum+Number(o.paidAtOrder||0),0);
+    const transfer=daily.filter(o=>o.paymentMethod==="transfer").reduce((sum,o)=>sum+Number(o.paidAtOrder||0),0);
+    const blocks=[
+      ["Օրվա պատվերների արժեքը",money(total)],
+      ["Այդ պատվերներից ստացված գումար",money(paid)],
+      ["Այդ պատվերների մնացած պարտքը",money(unpaid)],
+      ["Վաճառված միավորներ",num(quantity)],
+      ["Կանխիկ՝ պատվերի պահին",money(cash)],
+      ["Փոխանցում՝ պատվերի պահին",money(transfer)]
+    ];
+    $("report-secondary").innerHTML=blocks.map(([label,value])=>`<div class="report-detail-card"><span>${esc(label)}</span><strong>${value}</strong></div>`).join("");
+    $("report-orders").innerHTML=daily.length?`<table class="data-table"><thead><tr><th>Պատվեր</th><th>Հաճախորդ</th><th>Ժամ</th><th>Գումար</th><th>Ստացված</th><th>Պարտք</th></tr></thead><tbody>${[...daily].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)).map(o=>`<tr><td class="cell-primary">${esc(o.id)}</td><td>${esc(clientBy(o.customerId)?.name||"Հաճախորդ")}</td><td>${esc(dateFormat(o.createdAt))}</td><td>${money(o.total)}</td><td>${money(paidAmount(o))}</td><td>${money(orderDebt(o))}</td></tr>`).join("")}</tbody></table>`:'<div class="report-empty">Ընտրված օրը պատվերներ չեն գրանցվել։</div>';
+    const byProduct=new Map();
+    for(const o of daily)for(const item of o.items||[]){
+      const key=item.productId||item.name;
+      const x=byProduct.get(key)||{name:item.name||"Ապրանք",qty:0,total:0,unit:item.unit||"հատ"};
+      x.qty+=Number(item.qty||0);x.total+=Number(item.qty||0)*Number(item.unitPrice||0);
+      byProduct.set(key,x);
+    }
+    const products=[...byProduct.values()].sort((a,b)=>b.total-a.total);
+    $("report-products").innerHTML=products.length?`<table class="data-table"><thead><tr><th>Ապրանք</th><th>Քանակ</th><th>Արժեք՝ մինչև զեղչը</th></tr></thead><tbody>${products.map(p=>`<tr><td class="cell-primary">${esc(p.name)}</td><td>${num(p.qty)} ${esc(p.unit)}</td><td>${money(p.total)}</td></tr>`).join("")}</tbody></table>`:'<div class="report-empty">Այս օրվա համար վաճառված ապրանքներ չկան։</div>';
+  }
+  $("report-date")?.addEventListener("change",event=>{ui.reportDate=event.target.value;renderKpis();renderReportDetails();});
+  $("report-today")?.addEventListener("click",()=>{ui.reportDate=localDayKey(new Date());renderKpis();renderReportDetails();});
   function renderClientsQuick() {
     const q = normalizeQuery(ui.clientQuery);
     const filtered = state.customers.filter((c) =>
