@@ -1,71 +1,70 @@
 export default async function handler(req, res) {
-  res.setHeader("Cache-Control", "no-store");
-  if (req.method !== "POST") {
-    return res.status(405).json({ error: "Արգելված մեթոդ" });
+  if (req.method !== 'POST') {
+    return res.status(405).json({
+      ok: false,
+      error: 'Միայն POST հարցում է թույլատրվում'
+    });
   }
 
-  const endpoint = process.env.GOOGLE_SCRIPT_URL || "";
-  const secret = process.env.GOOGLE_SYNC_SECRET || "";
-  const configured =
-    /^https:\/\/script\.google\.com\/macros\/s\//.test(endpoint) &&
-    secret.length >= 20;
+  const scriptUrl = String(process.env.GOOGLE_SCRIPT_URL || '').trim();
+  const secret = String(process.env.GOOGLE_SYNC_SECRET || process.env.SYNC_SECRET || '').trim();
 
-  if (!configured) {
-    return res.status(503).json({ error: "Google Sheets կապը կարգավորված չէ։" });
+  if (!scriptUrl.startsWith('https://script.google.com/macros/s/') || secret.length < 20) {
+    return res.status(503).json({
+      ok: false,
+      configured: false,
+      error: 'Google Sheets: Կարգավորված չէ (ստուգիր GOOGLE_SCRIPT_URL և GOOGLE_SYNC_SECRET՝ 20+ նիշ)'
+    });
   }
-
-  let payload = req.body;
-  if (typeof payload === "string") {
-    try {
-      payload = JSON.parse(payload);
-    } catch {
-      return res.status(400).json({ error: "Սխալ JSON" });
-    }
-  }
-
-  if (
-    !payload ||
-    !["admin1", "admin2"].includes(payload.adminId) ||
-    !payload.state ||
-    !Array.isArray(payload.state.products) ||
-    !Array.isArray(payload.state.customers) ||
-    !Array.isArray(payload.state.orders)
-  ) {
-    return res.status(400).json({ error: "Անվավեր տվյալներ" });
-  }
-
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 25000);
 
   try {
-    const response = await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({ ...payload, secret }),
-      redirect: "follow",
-      signal: controller.signal,
+    const rawBody = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+    const state = rawBody.state && typeof rawBody.state === 'object' ? rawBody.state : rawBody;
+
+    const payload = {
+      secret,
+      source: rawBody.source || 'vercel-pos',
+      state
+    };
+
+    const gsResponse = await fetch(scriptUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(payload),
+      redirect: 'follow'
     });
 
-    const text = await response.text();
-    let result;
+    const responseText = await gsResponse.text();
+    let data = null;
+
     try {
-      result = JSON.parse(text);
-    } catch {
-      throw new Error(
-        "Apps Script-ը JSON պատասխան չի տվել։ Ստուգեք Web app հասցեն և հասանելիությունը։"
-      );
+      data = JSON.parse(responseText);
+    } catch (_) {
+      return res.status(502).json({
+        ok: false,
+        error: 'Apps Script-ը վավեր JSON չվերադարձրեց',
+        details: responseText.slice(0, 300)
+      });
     }
 
-    if (!response.ok || result.ok !== true) {
-      throw new Error(result.error || `HTTP ${response.status}`);
+    if (!data || data.ok !== true) {
+      return res.status(400).json({
+        ok: false,
+        error: (data && data.error) || 'Apps Script-ը մերժեց հարցումը'
+      });
     }
 
-    return res.status(200).json({ ok: true, updatedAt: result.updatedAt });
+    return res.status(200).json({
+      ok: true,
+      syncedAt: data.syncedAt || new Date().toISOString(),
+      mailedOrders: Number(data.mailedOrders) || 0
+    });
   } catch (err) {
-    return res
-      .status(502)
-      .json({ error: err?.message || "Սերվերի սխալ" });
-  } finally {
-    clearTimeout(timeout);
+    return res.status(500).json({
+      ok: false,
+      error: String(err && err.message ? err.message : err)
+    });
   }
 }

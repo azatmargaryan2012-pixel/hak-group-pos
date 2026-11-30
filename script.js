@@ -10,6 +10,13 @@
   let STORAGE_KEY = null;
   let signedInAdmin = null;
   const adminStorageKey = (id) => `buildmart_pos_data_v2_${id}`;
+  const isMasterAdmin = () =>
+    Boolean(signedInAdmin && (signedInAdmin.role === "master" || signedInAdmin.id === "admin1"));
+  function requireMasterAdmin(actionLabel = "Այս գործողությունը") {
+    if (isMasterAdmin()) return true;
+    toast(`${actionLabel} հասանելի է միայն Մայր ադմինին։`, "error");
+    return false;
+  }
 
   const CATEGORIES = [
     "Ցեմենտ և խառնուրդներ",
@@ -397,6 +404,22 @@
       { Միավոր: "1 մ³", Տեսակ: "Լվացված", Կիրառում: "Շաղախ, բետոն" },
     ],
   ];
+
+  // Դատարկ վիճակ՝ ռեստարտից կամ մաքրումից հետո հաճախորդները, ապրանքները և մյուս տվյալները ջնջվում են։
+  function emptyState() {
+    return {
+      version: 1,
+      products: [],
+      customers: [],
+      orders: [],
+      drafts: {},
+      activeCustomerId: null,
+      stockMovements: [],
+      activities: [],
+      admins: [],
+    };
+  }
+
   function freshState() {
     const products = rawProducts.map((p) => ({
       id: p[0],
@@ -548,12 +571,13 @@
       activeCustomerId: null,
       stockMovements: [],
       activities: [],
+      admins: [],
     };
   }
   function loadState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return freshState();
+      if (!raw) return emptyState();
       const loaded = JSON.parse(raw);
       if (
         loaded.version !== 1 ||
@@ -562,16 +586,14 @@
         !Array.isArray(loaded.orders)
       )
         throw new Error("Սխալ տվյալների կառուցվածք");
-      // Նախկին պահված ցուցադրական SVG-ները փոխում ենք իրական լուսանկարներով։
-      // Օգտատիրոջ կողմից վերբեռնված պատկերները պահպանում ենք անփոփոխ։
       for (const p of loaded.products) {
         if (PRODUCT_PHOTOS[p.id] && p.image === `assets/products/${p.id}.svg`)
           p.image = PRODUCT_PHOTOS[p.id];
       }
       return {
-        ...freshState(),
+        ...emptyState(),
         ...loaded,
-        activities: Array.isArray(loaded.activities)?loaded.activities:[],
+        activities: Array.isArray(loaded.activities) ? loaded.activities : [],
         drafts:
           loaded.drafts && typeof loaded.drafts === "object"
             ? loaded.drafts
@@ -579,10 +601,10 @@
       };
     } catch (e) {
       console.warn("Hak Group: պահպանված տվյալները հնարավոր չէ կարդալ:", e);
-      return freshState();
+      return emptyState();
     }
   }
-  let state = null; // Մինչև ճիշտ կոդի մուտքագրումը տվյալներ չենք բեռնում։
+  let state = null;
   const ui = {
     profileCustomerId: null,
     posStage: "choose",
@@ -604,6 +626,8 @@
     pendingImport: null,
     activityMonth: "",
     reportDate: "",
+    reportMonth: "",
+    reportAdminId: "all",
   };
   let previousFocus = null;
   let toastTimer = 0;
@@ -715,7 +739,7 @@
     const discountPct = clamp(Number(draft.discount) || 0, 0, 100);
     const discountAmount = Math.round((subtotal * discountPct) / 100);
     const total = subtotal - discountAmount;
-    const paid = total; // Պատվերի գրանցումը վճարված է. պարտքը ձևակերպվում է միայն առանձին բաժնում։
+    const paid = total;
     return {
       items,
       subtotal,
@@ -726,8 +750,6 @@
       debt: total - paid,
     };
   }
-  // Google Sheets համաժամեցումը կատարվում է տեղային Node.js միջնորդով։
-  // Ամբողջ տվյալները ուղարկվում են նույն ադմինի առանձին Google Sheets ներդիրներ։
   let sheetsEnabled = false;
   let syncTimer = null;
   let syncBusy = false;
@@ -791,7 +813,6 @@
     } finally {
       syncBusy = false;
       if (syncDirty && signedInAdmin?.id === account) {
-        // Սխալի դեպքում առանց անվերջ ցիկլի, հաջորդ ձեռքով սեղմելու դեպքում կփորձի կրկին։
         const el = document.getElementById("sheets-sync-status");
         if (el?.dataset.status !== "error")
           syncTimer = setTimeout(syncToSheets, 1200);
@@ -810,85 +831,156 @@
     });
   checkSheets();
 
-
-
-  // Հին գրառումների իրական ամսաթիվը հնարավոր չէ վերականգնել։
-  const recordDate = value => value ? dateFormat(value) : 'Նախկին գրառում · ամսաթիվը հայտնի չէ';
+  const recordDate = (value) =>
+    value ? dateFormat(value) : "Նախկին գրառում · ամսաթիվը հայտնի չէ";
   function activityDiff(before, after, when) {
     const rows = [];
-    function log(label, detail, type='other') { rows.push({id:makeId('act'),at:when,admin:signedInAdmin?.name || signedInAdmin?.id || 'Ադմին',label,detail,type}); }
+    function log(label, detail, type = "other") {
+      rows.push({
+        id: makeId("act"),
+        at: when,
+        admin: signedInAdmin?.name || signedInAdmin?.id || "Ադմին",
+        label,
+        detail,
+        type,
+      });
+    }
     function compare(key, name, category) {
-      const oldMap=new Map((before[key]||[]).map(x=>[x.id,x]));
-      const newMap=new Map((after[key]||[]).map(x=>[x.id,x]));
-      for(const [id,item] of newMap) {
-        const old=oldMap.get(id);
-        if(!old) { item.createdAt ||= when; item.updatedAt=when; log(`${category} ավելացվեց`,item[name]||id,key); }
-        else if(JSON.stringify({...old,updatedAt:null})!==JSON.stringify({...item,updatedAt:null})) {
-          item.updatedAt=when;
-          log(`${category} փոփոխվեց`,item[name]||id,key);
+      const oldMap = new Map((before[key] || []).map((x) => [x.id, x]));
+      const newMap = new Map((after[key] || []).map((x) => [x.id, x]));
+      for (const [id, item] of newMap) {
+        const old = oldMap.get(id);
+        if (!old) {
+          item.createdAt ||= when;
+          item.updatedAt = when;
+          log(`${category} ավելացվեց`, item[name] || id, key);
+        } else if (
+          JSON.stringify({ ...old, updatedAt: null }) !==
+          JSON.stringify({ ...item, updatedAt: null })
+        ) {
+          item.updatedAt = when;
+          log(`${category} փոփոխվեց`, item[name] || id, key);
         }
       }
-      for(const [id,item] of oldMap) if(!newMap.has(id))log(`${category} ջնջվեց`,item[name]||id,key);
+      for (const [id, item] of oldMap)
+        if (!newMap.has(id)) log(`${category} ջնջվեց`, item[name] || id, key);
     }
-    compare('products','name','Ապրանք');
-    compare('customers','name','Հաճախորդ');
-    const oldOrders=new Map((before.orders||[]).map(o=>[o.id,o]));
-    const newOrders=new Map((after.orders||[]).map(o=>[o.id,o]));
-    for(const [id,o] of newOrders) {
-      const old=oldOrders.get(id);
-      const customer=after.customers.find(c=>c.id===o.customerId)?.name || before.customers.find(c=>c.id===o.customerId)?.name || 'Հաճախորդ';
-      if(!old){o.updatedAt=when;log('Պատվեր գրանցվեց',`${id} · ${customer} · ${money(o.total)}`,'orders');}
-      else if(JSON.stringify({...old,updatedAt:null})!==JSON.stringify({...o,updatedAt:null})) {
-        o.updatedAt=when;
-        const paidNow=(o.payments||[]).length>(old.payments||[]).length;
-        const changedDelivery=o.items.find((it,i)=>it.deliveryStatus!==old.items[i]?.deliveryStatus);
-        const deliveryChanged=!!changedDelivery;
-        log(paidNow?'Պարտքի մարում':deliveryChanged?'Առաքման կարգավիճակ փոխվեց':'Պատվեր փոփոխվեց',`${id} · ${customer} · ${money(o.total)}${deliveryChanged?' · '+changedDelivery.name+'՝ '+(changedDelivery.deliveryStatus==='arrived'?'Հասած':'Ճանապարհին'):''}`,'orders');
+    compare("products", "name", "Ապրանք");
+    compare("customers", "name", "Հաճախորդ");
+    const oldOrders = new Map((before.orders || []).map((o) => [o.id, o]));
+    const newOrders = new Map((after.orders || []).map((o) => [o.id, o]));
+    for (const [id, o] of newOrders) {
+      const old = oldOrders.get(id);
+      const customer =
+        after.customers.find((c) => c.id === o.customerId)?.name ||
+        before.customers.find((c) => c.id === o.customerId)?.name ||
+        "Հաճախորդ";
+      if (!old) {
+        o.updatedAt = when;
+        log(
+          "Պատվեր գրանցվեց",
+          `${id} · ${customer} · ${money(o.total)}`,
+          "orders",
+        );
+      } else if (
+        JSON.stringify({ ...old, updatedAt: null }) !==
+        JSON.stringify({ ...o, updatedAt: null })
+      ) {
+        o.updatedAt = when;
+        const paidNow = (o.payments || []).length > (old.payments || []).length;
+        const changedDelivery = o.items.find(
+          (it, i) => it.deliveryStatus !== old.items[i]?.deliveryStatus,
+        );
+        const deliveryChanged = !!changedDelivery;
+        log(
+          paidNow
+            ? "Պարտքի մարում"
+            : deliveryChanged
+              ? "Առաքման կարգավիճակ փոխվեց"
+              : "Պատվեր փոփոխվեց",
+          `${id} · ${customer} · ${money(o.total)}${deliveryChanged ? " · " + changedDelivery.name + "՝ " + (changedDelivery.deliveryStatus === "arrived" ? "Հասած" : "Ճանապարհին") : ""}`,
+          "orders",
+        );
       }
     }
-    for(const [id] of oldOrders) if(!newOrders.has(id)) log('Պատվեր ջնջվեց',id,'orders');
-    // Պահեստի գործարքները առանձին գրանցվում են, նույնիսկ երբ պատվերի քանակն է փոխվել։
-    const oldMoves=new Set((before.stockMovements||[]).map(x=>x.id));
-    for(const m of after.stockMovements||[]) if(!oldMoves.has(m.id)) {
-      const p=after.products.find(x=>x.id===m.productId)||before.products.find(x=>x.id===m.productId);
-      log('Պահեստի շարժ',`${p?.name||m.productId} · ${m.amount>0?'+':''}${m.amount} · ${m.reason||''}`,'stock');
-    }
+    for (const [id] of oldOrders)
+      if (!newOrders.has(id)) log("Պատվեր ջնջվեց", id, "orders");
+    const oldMoves = new Set((before.stockMovements || []).map((x) => x.id));
+    for (const m of after.stockMovements || [])
+      if (!oldMoves.has(m.id)) {
+        const p =
+          after.products.find((x) => x.id === m.productId) ||
+          before.products.find((x) => x.id === m.productId);
+        log(
+          "Պահեստի շարժ",
+          `${p?.name || m.productId} · ${m.amount > 0 ? "+" : ""}${m.amount} · ${m.reason || ""}`,
+          "stock",
+        );
+      }
     return rows;
   }
-  document.getElementById('activity-month')?.addEventListener('change',event=>{ui.activityMonth=event.target.value;renderActivity();});
-  document.addEventListener('click',event=>{if(event.target.closest('[data-action="activity-clear-filter"]')){ui.activityMonth='';const el=$('activity-month');if(el)el.value='';renderActivity();}});
+  document.getElementById("activity-month")?.addEventListener("change", (event) => {
+    ui.activityMonth = event.target.value;
+    renderActivity();
+  });
+  document.addEventListener("click", (event) => {
+    if (event.target.closest('[data-action="activity-clear-filter"]')) {
+      ui.activityMonth = "";
+      const el = $("activity-month");
+      if (el) el.value = "";
+      renderActivity();
+    }
+  });
   function renderActivity() {
-    const host=$('activity-list'),summary=$('activity-summary');
-    if(!host||!summary||!state)return;
-    const all=[...(state.activities||[])].sort((a,b)=>new Date(b.at)-new Date(a.at));
-    const month=ui.activityMonth||'';
-    const filtered=month?all.filter(x=>String(x.at||'').slice(0,7)===month):all;
-    summary.textContent=`${filtered.length} գործողություն${month?' · '+month:''} · ժամանակը՝ սարքի տեղային ժամային գոտով`;
-    host.innerHTML=filtered.length?filtered.map(x=>`<article class="activity-entry"><div class="activity-entry-icon">${icon(x.type==='products'?'package':x.type==='customers'?'users':x.type==='stock'?'boxes':'receipt',18)}</div><div class="activity-entry-body"><strong>${esc(x.label)}</strong><p>${esc(x.detail||'')}</p><small>${esc(x.admin||'Ադմին')}</small></div><time datetime="${esc(x.at)}">${esc(recordDate(x.at))}</time></article>`).join(''):'<div class="activity-empty">Այս ամսվա համար գրանցված գործողություններ չկան։ Նախկին գործողությունների ժամանակը հետադարձ կերպով հնարավոր չէ որոշել։</div>';
+    const host = $("activity-list"),
+      summary = $("activity-summary");
+    if (!host || !summary || !state) return;
+    const all = [...(state.activities || [])].sort(
+      (a, b) => new Date(b.at) - new Date(a.at),
+    );
+    const month = ui.activityMonth || "";
+    const filtered = month
+      ? all.filter((x) => String(x.at || "").slice(0, 7) === month)
+      : all;
+    summary.textContent = `${filtered.length} գործողություն${month ? " · " + month : ""} · ժամանակը՝ սարքի տեղային ժամային գոտով`;
+    host.innerHTML = filtered.length
+      ? filtered
+          .map(
+            (x) =>
+              `<article class="activity-entry"><div class="activity-entry-icon">${icon(x.type === "products" ? "package" : x.type === "customers" ? "users" : x.type === "stock" ? "boxes" : "receipt", 18)}</div><div class="activity-entry-body"><strong>${esc(x.label)}</strong><p>${esc(x.detail || "")}</p><small>${esc(x.admin || "Ադմին")}</small></div><time datetime="${esc(x.at)}">${esc(recordDate(x.at))}</time></article>`,
+          )
+          .join("")
+      : '<div class="activity-empty">Այս ամսվա համար գրանցված գործողություններ չկան։ Նախկին գործողությունների ժամանակը հետադարձ կերպով հնարավոր չէ որոշել։</div>';
   }
-  function saveChanges(change, message='') {
+  function saveChanges(change, message = "") {
     const before = deepCopy(state);
     try {
       change();
-      const when=new Date().toISOString();
-      const logRows=activityDiff(before,state,when);
-      if(logRows.length)state.activities=[...logRows,...(state.activities||[])].slice(0,2500);
+      const when = new Date().toISOString();
+      const logRows = activityDiff(before, state, when);
+      if (logRows.length)
+        state.activities = [...logRows, ...(state.activities || [])].slice(
+          0,
+          2500,
+        );
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      scheduleSheetsSync(); // Ավտոմատ ուղարկում է ամբողջ նորացված ցանկը (ներառյալ ջնջումները)
+      scheduleSheetsSync();
     } catch (e) {
       state = before;
-      toast('Չհաջողվեց պահպանել։ Ստուգեք բրաուզերի ազատ հիշողությունը։', 'error');
+      toast(
+        "Չհաջողվեց պահպանել։ Ստուգեք բրաուզերի ազատ հիշողությունը։",
+        "error",
+      );
       console.error(e);
       return false;
     }
     renderAll();
-    if (message) toast(message, 'success');
+    if (message) toast(message, "success");
     return true;
   }
 
   async function notifyViber(event, details) {
-    if (!signedInAdmin || !["admin1", "admin2"].includes(signedInAdmin.id))
-      return;
+    if (!signedInAdmin) return;
     try {
       const response = await fetch("/api/notify", {
         method: "POST",
@@ -905,8 +997,6 @@
     }
   }
 
-  // Զամբյուղի մուտքագրման պահին պահպանում ենք՝ առանց դաշտերը նորից ստեղծելու։
-  // Այսպես «Հաստատել» սեղմելը չի ընդհատվում blur/change իրադարձությունից։
   function saveQuietly(change) {
     const before = deepCopy(state);
     try {
@@ -924,7 +1014,6 @@
       return false;
     }
   }
-  // Հաշվում ու թարմացնում ենք միշտ տեսանելի ընդհանուր գումարը։
   function updatePersistentTotal(details = null) {
     const bar = $("persistent-order-total");
     if (!bar) return;
@@ -974,7 +1063,10 @@
     }, 3800);
   }
   const pageMeta = {
-    reports: ["Արդյունքներ և վիճակագրություն", "Ընտրեք օրը և դիտեք վաճառքը, պատվերները, վճարումները և ապրանքների շարժը։"],
+    reports: [
+      "Արդյունքներ և վիճակագրություն",
+      "Ընտրեք օրը և դիտեք վաճառքը, պատվերները, վճարումները և ապրանքների շարժը։",
+    ],
     pos: [
       "Վաճառքի վահանակ",
       "Ընտրեք հաճախորդին, ավելացրեք ապրանքները և գրանցեք վաճառքը։",
@@ -995,10 +1087,12 @@
       "Պահեստի կառավարում",
       "Վերահսկեք շինանյութերի մնացորդները և լրացրեք պահեստը։",
     ],
-    activity: ["Գործողությունների պատմություն", "Ապրանքներ, հաճախորդներ, պատվերներ, պարտքեր և պահեստի շարժ՝ ամսաթվով ու ժամով։"],
+    activity: [
+      "Գործողությունների պատմություն",
+      "Ապրանքներ, հաճախորդներ, պատվերներ, պարտքեր և պահեստի շարժ՝ ամսաթվով ու ժամով։",
+    ],
   };
 
-  // Վերագծում ենք միայն տվյալներից կախված մասերը։
   function renderAll() {
     for (const view of [...Object.keys(pageMeta), "customer-profile"])
       $("view-" + view).classList.toggle("hidden", ui.view !== view);
@@ -1034,10 +1128,19 @@
     renderCustomerProfile();
     renderActivity();
     updatePersistentTotal();
+    applyRoleRestrictionsToDom();
   }
-  // Վաճառքի ընթացքը բաժանում ենք 2 առանձին էկրանի։
-  // Նույնիսկ նախկինում ակտիվ հաճախորդ ունենալու դեպքում նոր մուտքից
-  // հետո սկզբում բացվում է ընտրության էկրանը։
+  function applyRoleRestrictionsToDom() {
+    const master = isMasterAdmin();
+    document.body.classList.toggle("is-operator-admin", !master);
+    document
+      .querySelectorAll(
+        '[data-action="new-product"], [data-action="new-customer"], [data-action="import-json"], [data-action="reset-data"], [data-action="restock"], [data-action="edit-product"], [data-action="delete-product"], [data-action="delete-customer"], [data-action="edit-customer"], [data-action="remove-order-item"]',
+      )
+      .forEach((el) => {
+        el.style.display = master ? "" : "none";
+      });
+  }
   function renderPosStage() {
     const customer = clientBy(state.activeCustomerId);
     if (ui.posStage === "shop" && !customer) ui.posStage = "choose";
@@ -1075,58 +1178,365 @@
   function localDayKey(value) {
     const d = new Date(value);
     if (Number.isNaN(d.getTime())) return "";
-    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   }
   const selectedReportDate = () => ui.reportDate || localDayKey(new Date());
+  const localMonthKey = (value) => {
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return "";
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  };
+  const selectedReportMonth = () => ui.reportMonth || localMonthKey(new Date());
+  function computeMonthMetricsFromState(targetState, month) {
+    const orders = targetState?.orders || [];
+    const monthOrders = orders.filter((o) => localMonthKey(o.createdAt) === month);
+    const ordersTotal = monthOrders.reduce(
+      (sum, o) => sum + Number(o.total || 0),
+      0,
+    );
+    const paidFromMonthOrders = monthOrders.reduce(
+      (sum, o) => sum + paidAmount(o),
+      0,
+    );
+    const monthDebt = monthOrders.reduce((sum, o) => sum + orderDebt(o), 0);
+
+    let actualCollectedInMonth = 0;
+    let cashInMonth = 0;
+    let transferInMonth = 0;
+    let paymentsCount = 0;
+
+    for (const o of orders) {
+      if (localMonthKey(o.createdAt) === month) {
+        const upfront = Number(o.paidAtOrder || 0);
+        actualCollectedInMonth += upfront;
+        if (o.paymentMethod === "transfer") transferInMonth += upfront;
+        else cashInMonth += upfront;
+      }
+      for (const p of o.payments || []) {
+        if (localMonthKey(p.date) === month) {
+          const amt = Number(p.amount || 0);
+          actualCollectedInMonth += amt;
+          paymentsCount += 1;
+          if (p.paymentMethod === "transfer") transferInMonth += amt;
+          else cashInMonth += amt;
+        }
+      }
+    }
+
+    return {
+      actualCollectedInMonth,
+      ordersTotal,
+      paidFromMonthOrders,
+      monthDebt,
+      cashInMonth,
+      transferInMonth,
+      ordersCount: monthOrders.length,
+      paymentsCount,
+    };
+  }
+
+  function collectAllAdminsMonthlyData(month) {
+    const accounts = readRawAccounts();
+    const mapById = new Map();
+
+    for (const acc of accounts) {
+      mapById.set(acc.id, {
+        id: acc.id,
+        name: acc.name,
+        role: acc.role,
+        metrics: {
+          actualCollectedInMonth: 0,
+          ordersTotal: 0,
+          paidFromMonthOrders: 0,
+          monthDebt: 0,
+          cashInMonth: 0,
+          transferInMonth: 0,
+          ordersCount: 0,
+          paymentsCount: 0,
+        },
+      });
+    }
+
+    for (const stMeta of state?.admins || []) {
+      if (stMeta?.id && !mapById.has(stMeta.id)) {
+        mapById.set(stMeta.id, {
+          id: stMeta.id,
+          name: stMeta.name || stMeta.id,
+          role: stMeta.role || "operator",
+          metrics: {
+            actualCollectedInMonth: 0,
+            ordersTotal: 0,
+            paidFromMonthOrders: 0,
+            monthDebt: 0,
+            cashInMonth: 0,
+            transferInMonth: 0,
+            ordersCount: 0,
+            paymentsCount: 0,
+          },
+        });
+      }
+    }
+
+    for (const [id, entry] of mapById.entries()) {
+      let adminState = null;
+      if (signedInAdmin?.id === id && state) {
+        adminState = state;
+      } else {
+        try {
+          const raw = localStorage.getItem(adminStorageKey(id));
+          if (raw) adminState = JSON.parse(raw);
+        } catch (_) {}
+      }
+      if (adminState) {
+        entry.metrics = computeMonthMetricsFromState(adminState, month);
+      }
+    }
+
+    return [...mapById.values()];
+  }
+
+  function renderMonthlyAccumulation() {
+    const monthInput = $("report-month");
+    const host = $("report-monthly-summary");
+    const adminSelect = $("report-admin-select");
+    const selectedHost = $("report-admin-selected-summary");
+    const breakdownHost = $("report-admins-breakdown");
+    if (!monthInput || !host || !state) return;
+
+    const month = selectedReportMonth();
+    if (monthInput.value !== month) monthInput.value = month;
+
+    const adminRows = collectAllAdminsMonthlyData(month);
+
+    const totalActualCollected = adminRows.reduce(
+      (sum, r) => sum + r.metrics.actualCollectedInMonth,
+      0,
+    );
+    const totalOrdersAmount = adminRows.reduce(
+      (sum, r) => sum + r.metrics.ordersTotal,
+      0,
+    );
+    const totalPaidFromOrders = adminRows.reduce(
+      (sum, r) => sum + r.metrics.paidFromMonthOrders,
+      0,
+    );
+    const totalMonthDebt = adminRows.reduce(
+      (sum, r) => sum + r.metrics.monthDebt,
+      0,
+    );
+    const totalCashInMonth = adminRows.reduce(
+      (sum, r) => sum + r.metrics.cashInMonth,
+      0,
+    );
+    const totalTransferInMonth = adminRows.reduce(
+      (sum, r) => sum + r.metrics.transferInMonth,
+      0,
+    );
+
+    const blocks = [
+      [
+        "Բոլոր ադմինների ընդհանուր կուտակված գումարը",
+        money(totalActualCollected),
+      ],
+      ["Ամսվա պատվերների ընդհանուր արժեք", money(totalOrdersAmount)],
+      ["Ամսվա պատվերներից վճարված", money(totalPaidFromOrders)],
+      ["Ամսվա պատվերների չմարված պարտք", money(totalMonthDebt)],
+      ["Կանխիկ մուտք՝ այս ամիս (ընդհանուր)", money(totalCashInMonth)],
+      ["Փոխանցումով մուտք՝ այս ամիս (ընդհանուր)", money(totalTransferInMonth)],
+    ];
+
+    host.innerHTML = blocks
+      .map(
+        ([label, value], i) =>
+          `<div class="report-detail-card" style="${i === 0 ? "border:1.5px solid var(--accent,#f97316);background:rgba(249,115,22,0.06)" : ""}"><span>${esc(label)}</span><strong style="${i === 0 ? "color:var(--accent,#ea580c);font-size:1.25rem" : ""}">${value}</strong></div>`,
+      )
+      .join("");
+
+    if (adminSelect) {
+      const prev = ui.reportAdminId || "all";
+      const validIds = new Set(["all", ...adminRows.map((r) => r.id)]);
+      if (!validIds.has(prev)) ui.reportAdminId = "all";
+
+      adminSelect.innerHTML = [
+        `<option value="all" ${ui.reportAdminId === "all" ? "selected" : ""}>Բոլոր ադմինները (${adminRows.length})</option>`,
+        ...adminRows.map(
+          (r) =>
+            `<option value="${esc(r.id)}" ${ui.reportAdminId === r.id ? "selected" : ""}>${esc(r.name)} (${r.role === "master" ? "Մայր ադմին" : "Փոքր ադմին"})</option>`,
+        ),
+      ].join("");
+    }
+
+    if (selectedHost) {
+      if (ui.reportAdminId && ui.reportAdminId !== "all") {
+        const chosen = adminRows.find((r) => r.id === ui.reportAdminId);
+        if (chosen) {
+          const m = chosen.metrics;
+          const adminCards = [
+            [
+              `${chosen.name} — 1 ամսում կուտակած գումարը`,
+              money(m.actualCollectedInMonth),
+            ],
+            [
+              "Պատվերների քանակ / ընդհանուր արժեք",
+              `${num(m.ordersCount)} պատվեր · ${money(m.ordersTotal)}`,
+            ],
+            ["Կանխիկ մուտք (ընտրված ադմին)", money(m.cashInMonth)],
+            ["Փոխանցումով մուտք (ընտրված ադմին)", money(m.transferInMonth)],
+            ["Մնացած պարտք (այս ամսվա պատվերներից)", money(m.monthDebt)],
+          ];
+          selectedHost.innerHTML = adminCards
+            .map(
+              ([label, value], i) =>
+                `<div class="report-detail-card" style="${i === 0 ? "border:1.5px solid #0284c7;background:rgba(2,132,199,0.06)" : ""}"><span>${esc(label)}</span><strong style="${i === 0 ? "color:#0369a1;font-size:1.2rem" : ""}">${value}</strong></div>`,
+            )
+            .join("");
+        }
+      } else {
+        selectedHost.innerHTML = `<div class="report-detail-card"><span>Ընտրված դիտում</span><strong>Բոլոր ադմինները միասին (${money(totalActualCollected)})</strong></div><div class="report-detail-card"><span>Ակտիվ ադմինների քանակ</span><strong>${num(adminRows.length)}</strong></div><div class="report-detail-card"><span>Ամսվա գրանցված պատվերներ</span><strong>${num(adminRows.reduce((s, r) => s + r.metrics.ordersCount, 0))}</strong></div>`;
+      }
+    }
+
+    if (breakdownHost) {
+      breakdownHost.innerHTML = adminRows.length
+        ? `<table class="data-table"><thead><tr><th>Ադմին</th><th>Դեր</th><th>Պատվերներ</th><th>Կանխիկ</th><th>Փոխանցում</th><th>1 ամսում կուտակված գումար</th><th>Գործողություն</th></tr></thead><tbody>${adminRows
+            .map((r) => {
+              const isSelected = ui.reportAdminId === r.id;
+              return `<tr style="${isSelected ? "background:rgba(249,115,22,0.06)" : ""}"><td class="cell-primary">${esc(r.name)}</td><td>${esc(r.role === "master" ? "Մայր ադմին" : "Փոքր ադմին")}</td><td>${num(r.metrics.ordersCount)}</td><td>${money(r.metrics.cashInMonth)}</td><td>${money(r.metrics.transferInMonth)}</td><td class="cell-primary" style="color:var(--accent,#ea580c)">${money(r.metrics.actualCollectedInMonth)}</td><td><button type="button" class="button ${isSelected ? "button-primary" : "button-secondary"} table-button" data-action="select-report-admin" data-id="${esc(r.id)}">${isSelected ? "Ընտրված է" : "Դիտել"}</button></td></tr>`;
+            })
+            .join("")}</tbody></table>`
+        : '<div class="report-empty">Ադմինների տվյալներ չկան։</div>';
+    }
+  }
   function reportDayOrders() {
-    const day=selectedReportDate();
-    return state.orders.filter(o=>localDayKey(o.createdAt)===day);
+    const day = selectedReportDate();
+    return state.orders.filter((o) => localDayKey(o.createdAt) === day);
   }
   function renderKpis() {
-    const daily=reportDayOrders();
-    const sales=daily.reduce((sum,o)=>sum+Number(o.total||0),0);
-    const low=state.products.filter(p=>stockKind(p)!=="ok").length;
-    const cards=[
-      ["Ընտրված օրվա վաճառք",money(sales),`${daily.length} պատվերի ընդհանուր արժեքը`,"trending-up","blue"],
-      ["Գրանցված պատվերներ",num(state.orders.length),`${daily.length} պատվեր՝ ընտրված օրը`,"receipt","orange"],
-      ["Հաճախորդների պարտք",money(totalDebt()),"Ընդհանուր չմարված պարտքը՝ այս պահին","wallet","red"],
-      ["Վերջացող ապրանքներ",num(low),"Քիչ մնացորդ կամ սպառված՝ այս պահին","alert-triangle","green"]
+    const daily = reportDayOrders();
+    const sales = daily.reduce((sum, o) => sum + Number(o.total || 0), 0);
+    const low = state.products.filter((p) => stockKind(p) !== "ok").length;
+    const cards = [
+      [
+        "Ընտրված օրվա վաճառք",
+        money(sales),
+        `${daily.length} պատվերի ընդհանուր արժեքը`,
+        "trending-up",
+        "blue",
+      ],
+      [
+        "Գրանցված պատվերներ",
+        num(state.orders.length),
+        `${daily.length} պատվեր՝ ընտրված օրը`,
+        "receipt",
+        "orange",
+      ],
+      [
+        "Հաճախորդների պարտք",
+        money(totalDebt()),
+        "Ընդհանուր չմարված պարտքը՝ այս պահին",
+        "wallet",
+        "red",
+      ],
+      [
+        "Վերջացող ապրանքներ",
+        num(low),
+        "Քիչ մնացորդ կամ սպառված՝ այս պահին",
+        "alert-triangle",
+        "green",
+      ],
     ];
-    $("kpi-row").innerHTML=cards.map(([label,value,description,ico,color])=>`<article class="kpi-card"><div><div class="kpi-label">${label}</div><strong>${value}</strong><div class="kpi-foot">${description}</div></div><span class="kpi-icon ${color}">${icon(ico)}</span></article>`).join("");
+    $("kpi-row").innerHTML = cards
+      .map(
+        ([label, value, description, ico, color]) =>
+          `<article class="kpi-card"><div><div class="kpi-label">${label}</div><strong>${value}</strong><div class="kpi-foot">${description}</div></div><span class="kpi-icon ${color}">${icon(ico)}</span></article>`,
+      )
+      .join("");
   }
   function renderReportDetails() {
-    const input=$("report-date");if(!input)return;
-    const day=selectedReportDate();
-    if(input.value!==day)input.value=day;
-    const daily=reportDayOrders();
-    const total=daily.reduce((sum,o)=>sum+Number(o.total||0),0);
-    const paid=daily.reduce((sum,o)=>sum+paidAmount(o),0);
-    const unpaid=daily.reduce((sum,o)=>sum+orderDebt(o),0);
-    const quantity=daily.reduce((sum,o)=>sum+(o.items||[]).reduce((n,it)=>n+Number(it.qty||0),0),0);
-    const cash=daily.filter(o=>o.paymentMethod==="cash").reduce((sum,o)=>sum+Number(o.paidAtOrder||0),0);
-    const transfer=daily.filter(o=>o.paymentMethod==="transfer").reduce((sum,o)=>sum+Number(o.paidAtOrder||0),0);
-    const blocks=[
-      ["Օրվա պատվերների արժեքը",money(total)],
-      ["Այդ պատվերներից ստացված գումար",money(paid)],
-      ["Այդ պատվերների մնացած պարտքը",money(unpaid)],
-      ["Վաճառված միավորներ",num(quantity)],
-      ["Կանխիկ՝ պատվերի պահին",money(cash)],
-      ["Փոխանցում՝ պատվերի պահին",money(transfer)]
+    renderMonthlyAccumulation();
+    const input = $("report-date");
+    if (!input) return;
+    const day = selectedReportDate();
+    if (input.value !== day) input.value = day;
+    const daily = reportDayOrders();
+    const total = daily.reduce((sum, o) => sum + Number(o.total || 0), 0);
+    const paid = daily.reduce((sum, o) => sum + paidAmount(o), 0);
+    const unpaid = daily.reduce((sum, o) => sum + orderDebt(o), 0);
+    const quantity = daily.reduce(
+      (sum, o) =>
+        sum + (o.items || []).reduce((n, it) => n + Number(it.qty || 0), 0),
+      0,
+    );
+    const cash = daily
+      .filter((o) => o.paymentMethod === "cash")
+      .reduce((sum, o) => sum + Number(o.paidAtOrder || 0), 0);
+    const transfer = daily
+      .filter((o) => o.paymentMethod === "transfer")
+      .reduce((sum, o) => sum + Number(o.paidAtOrder || 0), 0);
+    const blocks = [
+      ["Օրվա պատվերների արժեքը", money(total)],
+      ["Այդ պատվերներից ստացված գումար", money(paid)],
+      ["Այդ պատվերների մնացած պարտքը", money(unpaid)],
+      ["Վաճառված միավորներ", num(quantity)],
+      ["Կանխիկ՝ պատվերի պահին", money(cash)],
+      ["Փոխանցում՝ պատվերի պահին", money(transfer)],
     ];
-    $("report-secondary").innerHTML=blocks.map(([label,value])=>`<div class="report-detail-card"><span>${esc(label)}</span><strong>${value}</strong></div>`).join("");
-    $("report-orders").innerHTML=daily.length?`<table class="data-table"><thead><tr><th>Պատվեր</th><th>Հաճախորդ</th><th>Ժամ</th><th>Գումար</th><th>Ստացված</th><th>Պարտք</th></tr></thead><tbody>${[...daily].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)).map(o=>`<tr><td class="cell-primary">${esc(o.id)}</td><td>${esc(clientBy(o.customerId)?.name||"Հաճախորդ")}</td><td>${esc(dateFormat(o.createdAt))}</td><td>${money(o.total)}</td><td>${money(paidAmount(o))}</td><td>${money(orderDebt(o))}</td></tr>`).join("")}</tbody></table>`:'<div class="report-empty">Ընտրված օրը պատվերներ չեն գրանցվել։</div>';
-    const byProduct=new Map();
-    for(const o of daily)for(const item of o.items||[]){
-      const key=item.productId||item.name;
-      const x=byProduct.get(key)||{name:item.name||"Ապրանք",qty:0,total:0,unit:item.unit||"հատ"};
-      x.qty+=Number(item.qty||0);x.total+=Number(item.qty||0)*Number(item.unitPrice||0);
-      byProduct.set(key,x);
-    }
-    const products=[...byProduct.values()].sort((a,b)=>b.total-a.total);
-    $("report-products").innerHTML=products.length?`<table class="data-table"><thead><tr><th>Ապրանք</th><th>Քանակ</th><th>Արժեք՝ մինչև զեղչը</th></tr></thead><tbody>${products.map(p=>`<tr><td class="cell-primary">${esc(p.name)}</td><td>${num(p.qty)} ${esc(p.unit)}</td><td>${money(p.total)}</td></tr>`).join("")}</tbody></table>`:'<div class="report-empty">Այս օրվա համար վաճառված ապրանքներ չկան։</div>';
+    $("report-secondary").innerHTML = blocks
+      .map(
+        ([label, value]) =>
+          `<div class="report-detail-card"><span>${esc(label)}</span><strong>${value}</strong></div>`,
+      )
+      .join("");
+    $("report-orders").innerHTML = daily.length
+      ? `<table class="data-table"><thead><tr><th>Պատվեր</th><th>Հաճախորդ</th><th>Ժամ</th><th>Գումար</th><th>Ստացված</th><th>Պարտք</th></tr></thead><tbody>${[...daily]
+          .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+          .map(
+            (o) =>
+              `<tr><td class="cell-primary">${esc(o.id)}</td><td>${esc(clientBy(o.customerId)?.name || "Հաճախորդ")}</td><td>${esc(dateFormat(o.createdAt))}</td><td>${money(o.total)}</td><td>${money(paidAmount(o))}</td><td>${money(orderDebt(o))}</td></tr>`,
+          )
+          .join("")}</tbody></table>`
+      : '<div class="report-empty">Ընտրված օրը պատվերներ չեն գրանցվել։</div>';
+    const byProduct = new Map();
+    for (const o of daily)
+      for (const item of o.items || []) {
+        const key = item.productId || item.name;
+        const x = byProduct.get(key) || {
+          name: item.name || "Ապրանք",
+          qty: 0,
+          total: 0,
+          unit: item.unit || "հատ",
+        };
+        x.qty += Number(item.qty || 0);
+        x.total += Number(item.qty || 0) * Number(item.unitPrice || 0);
+        byProduct.set(key, x);
+      }
+    const products = [...byProduct.values()].sort((a, b) => b.total - a.total);
+    $("report-products").innerHTML = products.length
+      ? `<table class="data-table"><thead><tr><th>Ապրանք</th><th>Քանակ</th><th>Արժեք՝ մինչև զեղչը</th></tr></thead><tbody>${products.map((p) => `<tr><td class="cell-primary">${esc(p.name)}</td><td>${num(p.qty)} ${esc(p.unit)}</td><td>${money(p.total)}</td></tr>`).join("")}</tbody></table>`
+      : '<div class="report-empty">Այս օրվա համար վաճառված ապրանքներ չկան։</div>';
   }
-  $("report-date")?.addEventListener("change",event=>{ui.reportDate=event.target.value;renderKpis();renderReportDetails();});
-  $("report-today")?.addEventListener("click",()=>{ui.reportDate=localDayKey(new Date());renderKpis();renderReportDetails();});
+  $("report-date")?.addEventListener("change", (event) => {
+    ui.reportDate = event.target.value;
+    renderKpis();
+    renderReportDetails();
+  });
+  $("report-today")?.addEventListener("click", () => {
+    ui.reportDate = localDayKey(new Date());
+    renderKpis();
+    renderReportDetails();
+  });
+  $("report-month")?.addEventListener("change", (event) => {
+    ui.reportMonth = event.target.value;
+    renderMonthlyAccumulation();
+  });
+  $("report-this-month")?.addEventListener("click", () => {
+    ui.reportMonth = localMonthKey(new Date());
+    renderMonthlyAccumulation();
+  });
+  $("report-admin-select")?.addEventListener("change", (event) => {
+    ui.reportAdminId = event.target.value || "all";
+    renderMonthlyAccumulation();
+  });
   function renderClientsQuick() {
     const q = normalizeQuery(ui.clientQuery);
     const filtered = state.customers.filter((c) =>
@@ -1174,7 +1584,8 @@
                 : kind === "low"
                   ? "Քիչ մնացորդ"
                   : "Առկա է";
-            const inCart = getDraft().items.find((item) => item.productId === p.id)?.qty || 0;
+            const inCart =
+              getDraft().items.find((item) => item.productId === p.id)?.qty || 0;
             return `<article class="product-card ${inCart ? "product-in-cart" : ""}"><button type="button" class="product-visual" data-action="product-details" data-id="${esc(p.id)}" aria-label="Դիտել ${esc(p.name)} ապրանքի մանրամասները">${imageTag(p)}<span class="product-stock-badge ${kind}">${badge}: ${num(p.stock)}</span></button><div class="product-card-body"><div class="product-category">${esc(p.category)}</div><h3 class="product-name">${esc(p.name)}</h3><div class="product-meta">Կոդ՝ ${esc(p.sku)} · ${num(p.stock)} ${esc(p.unit)}</div><div class="product-price-row"><span class="product-price">${money(p.price)} <small>/ ${esc(p.unit)}</small></span></div><div class="product-quantity-label">Պատվերի քանակ <span>${esc(p.unit)}</span></div><div class="product-quantity-controls"><button type="button" data-action="product-qty-decrease" data-id="${esc(p.id)}" aria-label="Պակասեցնել ${esc(p.name)} ապրանքի քանակը" ${inCart <= 0 ? "disabled" : ""}>${icon("minus", 17)}</button><input type="number" inputmode="numeric" min="0" max="${Math.max(0, p.stock)}" step="1" value="${inCart}" data-product-qty="${esc(p.id)}" aria-label="Պատվերի քանակ՝ ${esc(p.name)}" ${p.stock <= 0 && !inCart ? "disabled" : ""}><button type="button" data-action="product-qty-increase" data-id="${esc(p.id)}" aria-label="Ավելացնել ${esc(p.name)} ապրանքի քանակը" ${inCart >= p.stock ? "disabled" : ""}>${icon("plus", 17)}</button></div><div class="product-line-summary"><span>${inCart ? "Զամբյուղում" : "Դեռ ընտրված չէ"}</span><strong>${money(inCart * p.price)}</strong></div><button class="product-details-link" type="button" data-action="product-details" data-id="${esc(p.id)}">${icon("eye", 15)} Մանրամասներ</button></div></article>`;
           })
           .join("")
@@ -1219,7 +1630,6 @@
     $("mobile-order-count").textContent = getDraft().items.length;
   }
 
-  // Պատվերների, հաճախորդների, պարտքերի և պահեստի աղյուսակներ։
   function renderOrders() {
     const q = normalizeQuery(ui.ordersQuery);
     const orders = [...state.orders]
@@ -1250,7 +1660,7 @@
       normalizeQuery(c.name + " " + c.phone + " " + c.kind).includes(q),
     );
     $("customers-list").innerHTML = customers.length
-      ? `<table class="data-table"><thead><tr><th>Հաճախորդ</th><th>Ավելացվել / փոփոխվել</th><th>Տեսակ</th><th>Հեռախոս</th><th>Պատվերներ</th><th>Ընդհանուր գնումներ</th><th>Պարտք</th><th>Գործողություն</th></tr></thead><tbody>${customers.map((c) => `<tr><td><div class="table-person"><span class="table-avatar">${esc(initials(c.name))}</span><div><strong class="cell-primary">${esc(c.name)}</strong><span class="cell-sub">${esc(c.address || "Հասցե նշված չէ")}</span></div></div></td><td><small>${esc(recordDate(c.updatedAt||c.createdAt))}</small></td><td>${esc(c.kind)}</td><td>${esc(c.phone || "—")}</td><td class="cell-primary">${customerOrders(c.id).length}</td><td>${money(clientSpent(c.id))}</td><td>${clientDebt(c.id) > 0 ? `<span class="status-pill bad">${money(clientDebt(c.id))}</span>` : `<span class="status-pill ok">Պարտք չկա</span>`}</td><td><div class="table-actions"><button class="button button-secondary table-button" data-action="open-customer-page" data-id="${esc(c.id)}" type="button">${icon("eye")} Բացել էջը</button><button class="button button-outline-orange table-button" data-action="select-client" data-id="${esc(c.id)}" type="button">${icon("plus")} Պատվեր</button><button class="button button-delete-product table-button" data-action="delete-customer" data-id="${esc(c.id)}" type="button">${icon("trash")} Ջնջել</button></div></td></tr>`).join("")}</tbody></table>`
+      ? `<table class="data-table"><thead><tr><th>Հաճախորդ</th><th>Ավելացվել / փոփոխվել</th><th>Տեսակ</th><th>Հեռախոս</th><th>Պատվերներ</th><th>Ընդհանուր գնումներ</th><th>Պարտք</th><th>Գործողություն</th></tr></thead><tbody>${customers.map((c) => `<tr><td><div class="table-person"><span class="table-avatar">${esc(initials(c.name))}</span><div><strong class="cell-primary">${esc(c.name)}</strong><span class="cell-sub">${esc(c.address || "Հասցե նշված չէ")}</span></div></div></td><td><small>${esc(recordDate(c.updatedAt || c.createdAt))}</small></td><td>${esc(c.kind)}</td><td>${esc(c.phone || "—")}</td><td class="cell-primary">${customerOrders(c.id).length}</td><td>${money(clientSpent(c.id))}</td><td>${clientDebt(c.id) > 0 ? `<span class="status-pill bad">${money(clientDebt(c.id))}</span>` : `<span class="status-pill ok">Պարտք չկա</span>`}</td><td><div class="table-actions"><button class="button button-secondary table-button" data-action="open-customer-page" data-id="${esc(c.id)}" type="button">${icon("eye")} Բացել էջը</button><button class="button button-outline-orange table-button" data-action="select-client" data-id="${esc(c.id)}" type="button">${icon("plus")} Պատվեր</button><button class="button button-delete-product table-button" data-action="delete-customer" data-id="${esc(c.id)}" type="button">${icon("trash")} Ջնջել</button></div></td></tr>`).join("")}</tbody></table>`
       : tableEmpty(
           "users",
           "Հաճախորդ չի գտնվել",
@@ -1283,7 +1693,7 @@
       )
       .sort((a, b) => a.stock - b.stock);
     $("stock-list").innerHTML = products.length
-      ? `<table class="data-table"><thead><tr><th>Ապրանք</th><th>Գրանցման / փոփոխման ամսաթիվ</th><th>Կատեգորիա</th><th>Գին</th><th>Մնացորդ</th><th>Վիճակ</th><th>Գործողություններ</th></tr></thead><tbody>${products.map((p) => `<tr><td><div class="table-person">${imageTag(p, "table-product-img")}<div><strong class="cell-primary">${esc(p.name)}</strong><span class="cell-sub">${esc(p.sku)}</span></div></div></td><td><small>${esc(recordDate(p.updatedAt||p.createdAt))}</small></td><td>${esc(p.category)}</td><td class="cell-primary">${money(p.price)}</td><td class="cell-primary">${num(p.stock)} ${esc(p.unit)}</td><td>${stockBadge(p)}</td><td><div class="table-actions"><button class="button button-outline-orange table-button" data-action="restock" data-id="${esc(p.id)}" type="button">${icon("plus")} Համալրել</button><button class="button button-secondary table-button" data-action="edit-product" data-id="${esc(p.id)}" type="button">${icon("edit")} Խմբագրել</button><button class="button button-delete-product table-button" data-action="delete-product" data-id="${esc(p.id)}" type="button">${icon("trash")} Ջնջել</button></div></td></tr>`).join("")}</tbody></table>`
+      ? `<table class="data-table"><thead><tr><th>Ապրանք</th><th>Գրանցման / փոփոխման ամսաթիվ</th><th>Կատեգորիա</th><th>Գին</th><th>Մնացորդ</th><th>Վիճակ</th><th>Գործողություններ</th></tr></thead><tbody>${products.map((p) => `<tr><td><div class="table-person">${imageTag(p, "table-product-img")}<div><strong class="cell-primary">${esc(p.name)}</strong><span class="cell-sub">${esc(p.sku)}</span></div></div></td><td><small>${esc(recordDate(p.updatedAt || p.createdAt))}</small></td><td>${esc(p.category)}</td><td class="cell-primary">${money(p.price)}</td><td class="cell-primary">${num(p.stock)} ${esc(p.unit)}</td><td>${stockBadge(p)}</td><td><div class="table-actions"><button class="button button-outline-orange table-button" data-action="restock" data-id="${esc(p.id)}" type="button">${icon("plus")} Համալրել</button><button class="button button-secondary table-button" data-action="edit-product" data-id="${esc(p.id)}" type="button">${icon("edit")} Խմբագրել</button><button class="button button-delete-product table-button" data-action="delete-product" data-id="${esc(p.id)}" type="button">${icon("trash")} Ջնջել</button></div></td></tr>`).join("")}</tbody></table>`
       : tableEmpty(
           "boxes",
           "Ապրանքներ չեն գտնվել",
@@ -1294,7 +1704,6 @@
     return `<div class="table-empty">${icon(ico)}<strong>${title}</strong><p>${description}</p></div>`;
   }
 
-  // Ակտիվ հաճախորդի և հաճախորդին կցված ընթացիկ պատվերի կառավարում։
   function selectClient(id) {
     const c = clientBy(id);
     if (!c) return toast("Հաճախորդը չի գտնվել։", "error");
@@ -1341,7 +1750,6 @@
       toast("Ապրանքն ավելացվեց ակտիվ հաճախորդի պատվերին։");
     }
   }
-  // Ապրանքի քարտի քանակը նույն զամբյուղի քանակն է, ոչ թե առանձին պահված արժեք։
   function setProductCardQty(productId, requestedQty) {
     if (!clientBy(state.activeCustomerId)) return requestClient();
     const product = productBy(productId);
@@ -1357,14 +1765,21 @@
       renderProducts();
       return;
     }
-    const current = getDraft().items.find((item) => item.productId === productId)?.qty || 0;
-    if (qty === current) { renderProducts(); return; }
+    const current =
+      getDraft().items.find((item) => item.productId === productId)?.qty || 0;
+    if (qty === current) {
+      renderProducts();
+      return;
+    }
     saveChanges(() => {
       const draft = ensureDraft();
       const existing = draft.items.find((item) => item.productId === productId);
-      if (qty === 0) draft.items = draft.items.filter((item) => item.productId !== productId);
+      if (qty === 0)
+        draft.items = draft.items.filter(
+          (item) => item.productId !== productId,
+        );
       else if (existing) existing.qty = qty;
-      else draft.items.push({productId, qty});
+      else draft.items.push({ productId, qty });
     });
   }
 
@@ -1493,7 +1908,6 @@
     }
   }
 
-  // Մոդալների ընդհանուր կառուցվածք. ձևը տրվում է ըստ գործողության։
   function openModal({
     title,
     subtitle = "",
@@ -1534,7 +1948,6 @@
   }
   const cancelBtn = `<button type="button" class="button button-secondary" data-action="close-modal">Փակել</button>`;
 
-  // Ապրանքի մանրամասները և զամբյուղին ավելացնելու քանակը։
   function openProductDetails(id) {
     const p = productBy(id);
     if (!p) return toast("Ապրանքը չի գտնվել։", "error");
@@ -1569,8 +1982,8 @@
       $("detail-subtotal").textContent = money(ui.modalQty * p.price);
   }
 
-  // Նոր կամ գոյություն ունեցող ապրանք. նկարների վերբեռնումը սեղմվում է։
   function openProductForm(id = null) {
+    if (!requireMasterAdmin("Ապրանք ավելացնելն ու խմբագրելը")) return;
     const p = id ? productBy(id) : null;
     if (id && !p) return toast("Ապրանքը չի գտնվել։", "error");
     ui.modalKind = "product-form";
@@ -1621,8 +2034,8 @@
       });
     return specs;
   }
-  // Ջնջել ապրանքը միայն ակտիվ ադմինի պահեստից՝ պահպանելով հին պատվերները։
   function confirmDeleteProduct(id) {
+    if (!requireMasterAdmin("Ապրանք ջնջելը")) return;
     const p = productBy(id);
     if (!p) return toast("Ապրանքը չի գտնվել։", "error");
     const body = `<div class="delete-product-confirm"><div class="delete-symbol">${icon("trash", 30)}</div><h3>Ջնջե՞լ այս ապրանքը</h3><div class="delete-product-card">${imageTag(p, "delete-product-image", false)}<div><strong>${esc(p.name)}</strong><p>Կոդ՝ ${esc(p.sku || "—")}</p><p>Մնացորդ՝ ${num(p.stock)} ${esc(p.unit)}</p></div></div><p class="delete-explanation">Ապրանքը կհեռացվի այս ադմինի կատալոգից և ընթացիկ զամբյուղներից։ Արդեն գրանցված պատվերների և պարտքերի պատմությունը կմնա անփոփոխ։</p></div>`;
@@ -1637,18 +2050,17 @@
     });
   }
   function deleteProduct(id) {
+    if (!requireMasterAdmin("Ապրանք ջնջելը")) return;
     const p = productBy(id);
     if (!p) return toast("Ապրանքը չի գտնվել։", "error");
     const name = p.name;
     const ok = saveChanges(() => {
       state.products = state.products.filter((item) => item.id !== id);
-      // Չհաստատված պատվերներում ջնջված ապրանք չպետք է մնա։
       Object.values(state.drafts || {}).forEach((draft) => {
         draft.items = (draft.items || []).filter(
           (item) => item.productId !== id,
         );
       });
-      // stockMovements-ը չենք ջնջում՝ պահեստի գործողությունների պատմությունն անհրաժեշտ է։
     });
     if (ok) {
       closeModal();
@@ -1657,6 +2069,7 @@
   }
 
   function confirmDeleteCustomer(id) {
+    if (!requireMasterAdmin("Հաճախորդ ջնջելը")) return;
     const c = clientBy(id);
     if (!c) return toast("Հաճախորդը չի գտնվել։", "error");
     const debt = clientDebt(id);
@@ -1673,6 +2086,7 @@
   }
 
   function deleteCustomer(id) {
+    if (!requireMasterAdmin("Հաճախորդ ջնջելը")) return;
     const c = clientBy(id);
     if (!c) return toast("Հաճախորդը չի գտնվել։", "error");
     const name = c.name;
@@ -1693,6 +2107,7 @@
   }
 
   function saveProduct(form) {
+    if (!requireMasterAdmin("Ապրանք պահպանելը")) return;
     const fd = new FormData(form),
       name = String(fd.get("name") || "").trim(),
       price = Number(fd.get("price")),
@@ -1792,8 +2207,8 @@
     }
   }
 
-  // Հաճախորդների ավելացում, խմբագրում և գնումների պատմություն։
   function openCustomerForm(id = null) {
+    if (!requireMasterAdmin("Հաճախորդ ավելացնելն ու խմբագրելը")) return;
     const c = id ? clientBy(id) : null;
     if (id && !c) return toast("Հաճախորդը չի գտնվել։", "error");
     const kinds = ["Ֆիզիկական անձ", "Վարպետ", "Կազմակերպություն"];
@@ -1817,6 +2232,7 @@
     ui.modalProductId = id;
   }
   function saveCustomer(form) {
+    if (!requireMasterAdmin("Հաճախորդ պահպանելը")) return;
     const fd = new FormData(form),
       name = String(fd.get("name") || "").trim(),
       discount = Number(fd.get("discount"));
@@ -1871,7 +2287,6 @@
       );
     }
   }
-  // Հաճախորդի առանձին էջ. առաքման վիճակներն ու պատվերների ապրանքները։
   function openCustomerPage(id) {
     if (!clientBy(id)) return toast("Հաճախորդը չի գտնվել։", "error");
     ui.profileCustomerId = id;
@@ -1892,11 +2307,10 @@
     const orders = customerOrders(c.id);
     host.innerHTML = `<div class="profile-head surface-card"><div><button type="button" class="button button-secondary" data-action="back-customers">${icon("arrow-left")} Բոլոր հաճախորդները</button><div class="profile-person"><span class="client-avatar">${esc(initials(c.name))}</span><div><h2>${esc(c.name)}</h2><p>${esc(c.phone || "Հեռախոս չկա")} · ${esc(c.kind)}</p></div></div></div><div class="profile-numbers"><div><small>Պատվերներ</small><strong>${orders.length}</strong></div><div><small>Գնումներ</small><strong>${money(clientSpent(c.id))}</strong></div><div><small>Պարտք</small><strong>${money(clientDebt(c.id))}</strong></div></div></div>
     <div class="profile-heading"><div><h2>Գնված ապրանքներ և առաքման վիճակ</h2><p>Ստուգեք յուրաքանչյուր ապրանքը, փոխեք քանակը կամ նշեք՝ հասած է, թե ճանապարհին։</p></div><button class="button button-primary" type="button" data-action="select-client" data-id="${esc(c.id)}">${icon("plus")} Նոր պատվեր</button></div>
-    ${orders.length ? orders.map((o) => `<article class="profile-order surface-card"><div class="profile-order-head"><div><strong>Պատվեր ${esc(o.id)}</strong><small>${dateFormat(o.createdAt)} · ${o.updatedAt?"Վերջին փոփոխություն՝ "+dateFormat(o.updatedAt)+" · ":""}${methodLabel(o.paymentMethod)}</small></div><div><strong>${money(o.total)}</strong><button type="button" class="button button-secondary table-button" data-action="show-invoice" data-id="${esc(o.id)}">${icon("receipt")} Կտրոն</button></div></div><div class="profile-items">${o.items.map((item, i) => `<div class="profile-item"><div class="profile-item-title"><strong>${esc(item.name)}</strong><small>${money(item.unitPrice)} / ${esc(item.unit)}</small></div><div class="profile-item-controls"><label>Վիճակ<select class="delivery-select" data-order="${esc(o.id)}" data-index="${i}"><option value="road" ${item.deliveryStatus !== "arrived" ? "selected" : ""}>Ճանապարհին</option><option value="arrived" ${item.deliveryStatus === "arrived" ? "selected" : ""}>Հասած</option></select></label><label>Քանակ<input type="number" min="0" step="1" value="${item.qty}" data-profile-quantity="${esc(o.id)}" data-index="${i}"></label><button type="button" class="button button-outline-orange table-button" data-action="update-order-item" data-id="${esc(o.id)}" data-index="${i}">Պահպանել</button><button type="button" class="button button-delete-product table-button" data-action="remove-order-item" data-id="${esc(o.id)}" data-index="${i}">${icon("trash")} Հեռացնել</button></div></div>`).join("")}</div><div class="profile-order-footer"><span>Ընդհանուր՝ ${money(o.total)}</span>${o.refundDue ? `<span style="color:#be123c">Վերադարձ/հաշվանցում՝ ${money(o.refundDue)}</span>` : ""}<span>${orderDebt(o) ? `Պարտք՝ ${money(orderDebt(o))}` : "Պարտք չկա"}</span></div></article>`).join("") : '<div class="surface-card profile-pad">Այս հաճախորդը դեռ պատվերներ չունի։</div>'}`;
+    ${orders.length ? orders.map((o) => `<article class="profile-order surface-card"><div class="profile-order-head"><div><strong>Պատվեր ${esc(o.id)}</strong><small>${dateFormat(o.createdAt)} · ${o.updatedAt ? "Վերջին փոփոխություն՝ " + dateFormat(o.updatedAt) + " · " : ""}${methodLabel(o.paymentMethod)}</small></div><div><strong>${money(o.total)}</strong><button type="button" class="button button-secondary table-button" data-action="show-invoice" data-id="${esc(o.id)}">${icon("receipt")} Կտրոն</button></div></div><div class="profile-items">${o.items.map((item, i) => `<div class="profile-item"><div class="profile-item-title"><strong>${esc(item.name)}</strong><small>${money(item.unitPrice)} / ${esc(item.unit)}</small></div><div class="profile-item-controls"><label>Վիճակ<select class="delivery-select" data-order="${esc(o.id)}" data-index="${i}"><option value="road" ${item.deliveryStatus !== "arrived" ? "selected" : ""}>Ճանապարհին</option><option value="arrived" ${item.deliveryStatus === "arrived" ? "selected" : ""}>Հասած</option></select></label><label>Քանակ<input type="number" min="0" step="1" value="${item.qty}" data-profile-quantity="${esc(o.id)}" data-index="${i}"></label><button type="button" class="button button-outline-orange table-button" data-action="update-order-item" data-id="${esc(o.id)}" data-index="${i}">Պահպանել</button><button type="button" class="button button-delete-product table-button" data-action="remove-order-item" data-id="${esc(o.id)}" data-index="${i}">${icon("trash")} Հեռացնել</button></div></div>`).join("")}</div><div class="profile-order-footer"><span>Ընդհանուր՝ ${money(o.total)}</span>${o.refundDue ? `<span style="color:#be123c">Վերադարձ/հաշվանցում՝ ${money(o.refundDue)}</span>` : ""}<span>${orderDebt(o) ? `Պարտք՝ ${money(orderDebt(o))}` : "Պարտք չկա"}</span></div></article>`).join("") : '<div class="surface-card profile-pad">Այս հաճախորդը դեռ պատվերներ չունի։</div>'}`;
   }
-  // Փոփոխելիս վերականգնում ենք պահեստի նախկինում պահուստագրված քանակը։
-  // Արդեն վճարված մասի գերազանցումը գրանցում ենք առանձին՝ որպես վերադարձի ենթակա գումար։
   function updateConfirmedItem(orderId, index, qty, remove = false) {
+    if (remove && !requireMasterAdmin("Պատվերից ապրանք հեռացնելը")) return;
     const o = state.orders.find((x) => x.id === orderId),
       i = Number(index);
     const item = o?.items[i];
@@ -1963,7 +2377,6 @@
         );
     }
   }
-  // Պարտքը ձևակերպվում է միայն պարտքերի բաժնից՝ կոնկրետ պատվերի վրա։
   function openCreateDebt(id) {
     const c = clientBy(id);
     if (!c) return;
@@ -2042,7 +2455,6 @@
     ui.modalKind = "customer-details";
   }
 
-  // Պարտքի մարումները ավտոմատ բաշխվում են ամենահին չմարված պատվերներից։
   function openPaymentModal(customerId) {
     const c = clientBy(customerId),
       debt = clientDebt(customerId);
@@ -2117,8 +2529,8 @@
     }
   }
 
-  // Պահեստի արագ համալրում։
   function openRestock(id) {
+    if (!requireMasterAdmin("Պահեստ համալրելը")) return;
     const p = productBy(id);
     if (!p) return toast("Ապրանքը չի գտնվել։", "error");
     const body = `<div class="cart-person-row" style="margin-bottom:19px">${imageTag(p, "cart-item-img", false)}<div class="cart-person-info"><strong>${esc(p.name)}</strong><small>Ընթացիկ մնացորդ՝ ${num(p.stock)} ${esc(p.unit)}</small></div></div><form id="restock-form"><div class="form-grid"><div class="form-field full"><label for="restock-qty">Ավելացվող քանակ <span class="required">*</span></label><input id="restock-qty" type="number" min="1" max="1000000" step="1" value="10" required></div><div class="form-field full"><label for="restock-note">Նշում (ըստ ցանկության)</label><input id="restock-note" type="text" maxlength="180" placeholder="Մատակարար, առաքման օր, փաստաթուղթ…"></div></div></form><div class="modal-note">Պահեստի մնացորդը կավելանա նշված քանակով և կպահպանվի տեղային տվյալներում։</div>`;
@@ -2134,6 +2546,7 @@
     ui.modalProductId = id;
   }
   function saveRestock() {
+    if (!requireMasterAdmin("Պահեստ համալրելը")) return;
     const p = productBy(ui.modalProductId),
       qty = Number($("restock-qty")?.value),
       note = String($("restock-note")?.value || "").trim();
@@ -2161,7 +2574,6 @@
     }
   }
 
-  // Կտրոնի տվյալները պահվում են պատվերի հետ՝ հետագա գների փոփոխություններից անկախ։
   function openInvoice(id) {
     const o = state.orders.find((x) => x.id === id);
     if (!o) return toast("Պատվերը չի գտնվել։", "error");
@@ -2187,10 +2599,11 @@
   }
 
   function confirmReset() {
-    const body = `<div class="notice-box">${icon("alert-triangle")}<span><strong>Ուշադրություն։</strong> Այս գործողությունը կջնջի այս տարբերակի բոլոր ավելացված հաճախորդները, պատվերները, պարտքերի մարումները, ապրանքները և պահեստի փոփոխությունները։ Դրանք կփոխարինվեն ցուցադրական տվյալներով։ Նախ կատարեք պահուստավորում, եթե դրանք ձեզ անհրաժեշտ են։</span></div>`;
-    const footer = `${cancelBtn}<button class="button button-danger" data-action="reset-confirm" type="button">${icon("refresh-cw")} Վերականգնել նախնական տվյալները</button>`;
+    if (!requireMasterAdmin("Տվյալները զրոյացնելը")) return;
+    const body = `<div class="notice-box">${icon("alert-triangle")}<span><strong>Ուշադրություն։</strong> Այս գործողությունը կջնջի բոլոր հաճախորդները, ապրանքները, պատվերները, պարտքերն ու պատմությունը և կմաքրի տվյալները։ Նախ կատարեք պահուստավորում, եթե դրանք ձեզ անհրաժեշտ են։</span></div>`;
+    const footer = `${cancelBtn}<button class="button button-danger" data-action="reset-confirm" type="button">${icon("refresh-cw")} Մաքրել բոլոր տվյալները</button>`;
     openModal({
-      title: "Վերականգնել նախնական տվյալները",
+      title: "Մաքրել բոլոր տվյալները",
       subtitle: "Գործողությունն անշրջելի է առանց պահուստային ֆայլի",
       ico: "alert-triangle",
       body,
@@ -2199,8 +2612,9 @@
     ui.modalKind = "reset";
   }
   function resetData() {
+    if (!requireMasterAdmin("Տվյալները զրոյացնելը")) return;
     const ok = saveChanges(() => {
-      state = freshState();
+      state = emptyState();
     });
     if (ok) {
       closeModal();
@@ -2212,11 +2626,10 @@
       $("quick-client-search").value = "";
       $("product-search").value = "";
       renderAll();
-      toast("Նախնական ցուցադրական տվյալները վերականգնված են։");
+      toast("Բոլոր տվյալները (հաճախորդներ, ապրանքներ և այլն) ջնջված են։");
     }
   }
 
-  // JSON պահուստավորում և CSV արտահանում՝ ամբողջությամբ browser-ում։
   function downloadBlob(content, filename, type) {
     const blob = new Blob([content], { type });
     const url = URL.createObjectURL(blob);
@@ -2241,7 +2654,7 @@
   }
   function csvCell(value) {
     let v = String(value ?? "");
-    if (/^[=+@-]/.test(v.trim())) v = "'" + v; // Excel բանաձևերի ներմուծման պաշտպանություն
+    if (/^[=+@-]/.test(v.trim())) v = "'" + v;
     return `"${v.replace(/"/g, '""')}"`;
   }
   function exportCsv() {
@@ -2342,11 +2755,12 @@
     }
   }
   function applyBackup() {
+    if (!requireMasterAdmin("Պահուստ ներմուծելը")) return;
     const imported = ui.pendingImport;
     if (!imported) return toast("Պահուստային ֆայլ ընտրված չէ։", "error");
     const ok = saveChanges(() => {
       state = {
-        ...freshState(),
+        ...emptyState(),
         ...deepCopy(imported),
         drafts:
           imported.drafts && typeof imported.drafts === "object"
@@ -2365,7 +2779,6 @@
     }
   }
 
-  // Մեկ event delegation՝ քարտերի ու մոդալների բոլոր կոճակների համար։
   document.addEventListener("click", (event) => {
     if (event.target.classList.contains("modal-backdrop")) {
       closeModal();
@@ -2414,10 +2827,16 @@
         addItem(id);
         break;
       case "product-qty-increase":
-        setProductCardQty(id, (getDraft().items.find((i) => i.productId === id)?.qty || 0) + 1);
+        setProductCardQty(
+          id,
+          (getDraft().items.find((i) => i.productId === id)?.qty || 0) + 1,
+        );
         break;
       case "product-qty-decrease":
-        setProductCardQty(id, (getDraft().items.find((i) => i.productId === id)?.qty || 0) - 1);
+        setProductCardQty(
+          id,
+          (getDraft().items.find((i) => i.productId === id)?.qty || 0) - 1,
+        );
         break;
       case "product-details":
         openProductDetails(id);
@@ -2556,13 +2975,16 @@
       case "jump-to-order":
         $("order-panel").scrollIntoView({ behavior: "smooth", block: "start" });
         break;
+      case "select-report-admin":
+        ui.reportAdminId = ui.reportAdminId === id ? "all" : id;
+        renderMonthlyAccumulation();
+        break;
       default:
         break;
     }
   });
   $("sidebar-shade").addEventListener("click", closeMenu);
 
-  // Որոնումը կենդանի է՝ առանց էջը վերագործարկելու։
   document.addEventListener("input", (event) => {
     const t = event.target;
     switch (t.id) {
@@ -2752,7 +3174,6 @@
     if (form.id === "customer-form") saveCustomer(form);
     if (form.id === "restock-form") saveRestock();
   });
-  // Esc փակում է պատուհանը, իսկ Tab-ը մնում է նույն պատուհանի ներսում։
   document.addEventListener("keydown", (event) => {
     const modal = $("modal-root").querySelector(".modal-dialog");
     if (event.key === "Escape") {
@@ -2778,17 +3199,39 @@
     }
   });
 
-  // Մեկնարկ՝ տվյալների ընթերցում և ամբողջական արտապատկերում։
-  // Առաջին այցելության ժամանակ ստեղծում ենք երկու տարբեր ադմինների կոդերը։
-  // Այս տեղային մոդելը նախատեսված չէ իրական անվտանգության համար։
   const authRoot = $("auth-root");
-  const getAccounts = () => {
+  const normalizeAdminRole = (a, fallbackIndex = 0) =>
+    a.role === "master" || a.role === "operator"
+      ? a.role
+      : a.id === "admin1" || fallbackIndex === 0
+        ? "master"
+        : "operator";
+  const roleLabel = (role) =>
+    role === "master" ? "Մայր ադմին (լիարժեք)" : "Փոքր ադմին (վաճառք և պարտքեր)";
+
+  const readRawAccounts = () => {
     try {
-      const a = JSON.parse(localStorage.getItem(ACCOUNTS_KEY));
-      return Array.isArray(a) && a.length === 2 ? a : null;
+      const raw = JSON.parse(localStorage.getItem(ACCOUNTS_KEY));
+      if (!Array.isArray(raw)) return [];
+      const valid = raw.filter(
+        (a) =>
+          a &&
+          typeof a.id === "string" &&
+          typeof a.name === "string" &&
+          typeof a.salt === "string" &&
+          typeof a.hash === "string",
+      );
+      return valid.map((a, idx) => ({
+        ...a,
+        role: normalizeAdminRole(a, idx),
+      }));
     } catch {
-      return null;
+      return [];
     }
+  };
+  const getAccounts = () => {
+    const list = readRawAccounts();
+    return list.length >= 1 ? list : null;
   };
   const secureHash = async (pin, salt) => {
     if (!window.crypto?.subtle)
@@ -2824,8 +3267,241 @@
       el.hidden = !msg;
     }
   };
+
+  function syncAdminsMetaToState() {
+    if (!state) return;
+    state.admins = readRawAccounts().map((a) => ({
+      id: a.id,
+      name: a.name,
+      role: a.role,
+      roleLabel: roleLabel(a.role),
+      createdAt: a.createdAt || "",
+      updatedAt: a.updatedAt || new Date().toISOString(),
+    }));
+  }
+
+  function runFullSiteRestart() {
+    if (!requireMasterAdmin("Կայքի ռեստարտը")) return;
+    try {
+      const keysToRemove = [];
+      for (let i = 0; i < localStorage.length; i += 1) {
+        const key = localStorage.key(i);
+        if (
+          key &&
+          (key === ACCOUNTS_KEY ||
+            key === "buildmart_pos_v1" ||
+            key.startsWith("buildmart_pos_data_v2_"))
+        ) {
+          keysToRemove.push(key);
+        }
+      }
+      keysToRemove.forEach((k) => localStorage.removeItem(k));
+    } catch (err) {
+      console.warn("Restart cleanup warning:", err);
+    }
+
+    state = emptyState();
+    ui.profileCustomerId = null;
+    ui.posStage = "choose";
+    ui.view = "pos";
+    ui.pendingImport = null;
+
+    closeModal();
+    authScreen();
+    toast(
+      "Կայքի ռեստարտը կատարվեց։ Բոլոր հաճախորդները, ապրանքները և մյուս տվյալները ջնջված են։",
+      "info",
+    );
+  }
+
+  function openSiteRestartConfirmModal() {
+    if (!requireMasterAdmin("Կայքի ռեստարտը")) return;
+    const body = `<div class="notice-box" style="border-color:rgba(225,29,72,0.35);background:rgba(225,29,72,0.06)">${icon("alert-triangle")}<span><strong>Ուշադրություն՝ ԿԱՅՔԻ ԼԻԱՐԺԵՔ ՌԵՍՏԱՐՏ։</strong> Այս գործողությունը կջնջի բոլոր տվյալները (ապրանքներ, հաճախորդներ, պատվերներ, պարտքեր, պատմություն) և բոլոր ադմինների հաշիվները։ Ռեստարտից հետո համակարգ կմտնի միայն Մայր ադմինը, որից հետո նորից կավելացնեք ադմիններին։</span></div>
+      <div class="form-field" style="margin-top:16px">
+        <label for="restart-confirm-word">Հաստատելու համար գրեք՝ <strong>ՌԵՍՏԱՐՏ</strong></label>
+        <input id="restart-confirm-word" type="text" autocomplete="off" placeholder="Գրեք ՌԵՍՏԱՐՏ">
+      </div>`;
+    const footer = `${cancelBtn}<button type="button" id="confirm-site-restart-btn" class="button button-danger">${icon("refresh-cw")} Հաստատել կայքի ռեստարտը</button>`;
+
+    openModal({
+      title: "Կայքի ռեստարտ",
+      subtitle: "Բոլոր տվյալների և ադմինների լիակատար մաքրում",
+      ico: "alert-triangle",
+      body,
+      footer,
+      medium: true,
+    });
+
+    $("confirm-site-restart-btn")?.addEventListener("click", () => {
+      const typed = String($("restart-confirm-word")?.value || "").trim();
+      if (typed !== "ՌԵՍՏԱՐՏ") {
+        return toast("Հաստատելու համար ճշգրիտ գրեք «ՌԵՍՏԱՐՏ»։", "error");
+      }
+      if (
+        !window.confirm(
+          "Վստա՞հ եք, որ ցանկանում եք ջնջել բոլոր տվյալները և ադմիններին ու կատարել կայքի ռեստարտ։",
+        )
+      ) {
+        return;
+      }
+      runFullSiteRestart();
+    });
+  }
+
+  function openAdminsManagerModal() {
+    if (!requireMasterAdmin("Ադմինների կառավարումը")) return;
+    const list = readRawAccounts();
+    const rowsHtml = list
+      .map((a) => {
+        const isCurrent = signedInAdmin?.id === a.id;
+        const isMaster = a.role === "master";
+        const canDelete = !isMaster && !isCurrent && list.length > 1;
+        return `<div class="history-row"><div><strong>${esc(a.name)}</strong><span>${esc(roleLabel(a.role))} · ID՝ ${esc(a.id)}</span></div><div>${canDelete ? `<button type="button" class="button button-delete-product table-button" data-remove-admin-id="${esc(a.id)}">${icon("trash")} Հեռացնել</button>` : `<span class="status-pill ok">${isMaster ? "Մայր ադմին" : "Ակտիվ"}</span>`}</div></div>`;
+      })
+      .join("");
+
+    const restartSection = `<div style="margin-top:24px;padding-top:18px;border-top:1px dashed rgba(225,29,72,0.35)">
+      <div class="form-section-label" style="color:#be123c">ՎՏԱՆԳԱՎՈՐ ԳՈՐԾՈՂՈՒԹՅՈՒՆ · ԿԱՅՔԻ ՌԵՍՏԱՐՏ</div>
+      <p style="margin:6px 0 12px;font-size:13px;color:var(--muted,#64748b)">Ջնջում է բոլոր տվյալները (ապրանքներ, հաճախորդներ, պատվերներ, պարտքեր) և բոլոր ադմիններին։ Ռեստարտից հետո մուտք է գործում միայն Մայր ադմինը, որպեսզի նորից ավելացնեք ադմիններին։</p>
+      <button type="button" id="open-site-restart-btn" class="button button-delete-product">${icon("refresh-cw")} Կայքի ռեստարտ</button>
+    </div>`;
+
+    const body = `<div class="notice-box">${icon("info")} <strong>Մայր ադմինը</strong> կարող է ավելացնել և ջնջել ապրանքներ, հաճախորդներ ու փոքր ադմիններ։ <strong>Փոքր ադմինները</strong> կարող են միայն գրանցել պատվերներ, մարել պարտքեր և դիտել ցանկերը։</div>
+      <div class="history-title" style="margin-top:16px">Գործող ադմիններ (${list.length})</div>
+      ${rowsHtml}
+      <form id="manage-add-admin-form" style="margin-top:20px" autocomplete="off">
+        <div class="form-section-label">ԱՎԵԼԱՑՆԵԼ ՓՈՔՐ ԱԴՄԻՆ (ՕՊԵՐԱՏՈՐ)</div>
+        <div class="form-grid">
+          <div class="form-field">
+            <label for="new-admin-name">Անուն <span class="required">*</span></label>
+            <input id="new-admin-name" maxlength="60" placeholder="Օր.՝ Վաճառող 1 / Արամ" required>
+          </div>
+          <div class="form-field">
+            <label for="new-admin-pin">Անձնական կոդ (6–32 թվանշան) <span class="required">*</span></label>
+            <input id="new-admin-pin" type="password" inputmode="numeric" minlength="6" maxlength="32" pattern="[0-9]{6,32}" placeholder="Միայն թվեր" required autocomplete="new-password">
+          </div>
+        </div>
+        <div style="margin-top:14px;display:flex;justify-content:flex-end">
+          <button type="submit" class="button button-primary">${icon("user-plus")} Ավելացնել փոքր ադմին</button>
+        </div>
+      </form>
+      ${restartSection}`;
+
+    openModal({
+      title: "Ադմինների կառավարում",
+      subtitle: "Մայր ադմինը կառավարում է փոքր ադմինների մուտքը",
+      ico: "users",
+      body,
+      footer: cancelBtn,
+      medium: true,
+    });
+
+    $("open-site-restart-btn")?.addEventListener(
+      "click",
+      openSiteRestartConfirmModal,
+    );
+
+    $("manage-add-admin-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const name = $("new-admin-name").value.trim();
+      const pin = $("new-admin-pin").value;
+      if (name.length < 2) return toast("Նշեք ադմինի անունը։", "error");
+      if (!/^\d{6,32}$/.test(pin))
+        return toast("Կոդը պետք է լինի 6–32 թվանշան։", "error");
+
+      const current = readRawAccounts();
+      for (const acc of current) {
+        if ((await secureHash(pin, acc.salt)) === acc.hash) {
+          return toast(
+            "Այս կոդն արդեն օգտագործվում է մեկ այլ ադմինի կողմից։",
+            "error",
+          );
+        }
+      }
+
+      const salt = randomSalt();
+      const hash = await secureHash(pin, salt);
+      const now = new Date().toISOString();
+      const newId = `admin-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+      const next = [
+        ...current,
+        {
+          id: newId,
+          name,
+          role: "operator",
+          salt,
+          hash,
+          createdAt: now,
+          updatedAt: now,
+        },
+      ];
+      localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(next));
+
+      saveChanges(() => {
+        syncAdminsMetaToState();
+      }, `«${name}» փոքր ադմինն ավելացվեց և ուղարկվեց Google Sheets։`);
+      openAdminsManagerModal();
+    });
+
+    $("modal-root")
+      .querySelectorAll("[data-remove-admin-id]")
+      .forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const targetId = btn.dataset.removeAdminId;
+          const current = readRawAccounts();
+          const target = current.find((a) => a.id === targetId);
+          if (!target) return;
+          if (target.role === "master")
+            return toast("Մայր ադմինին հնարավոր չէ հեռացնել։", "error");
+          if (signedInAdmin?.id === targetId)
+            return toast("Չեք կարող ջնջել ընթացիկ ակտիվ ադմինին։", "error");
+
+          const next = current.filter((a) => a.id !== targetId);
+          localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(next));
+          localStorage.removeItem(adminStorageKey(targetId));
+
+          saveChanges(() => {
+            syncAdminsMetaToState();
+          }, `«${target.name}» փոքր ադմինը հեռացվեց և ուղարկվեց Google Sheets։`);
+          openAdminsManagerModal();
+        });
+      });
+  }
+
+  function ensureManageAdminsButton() {
+    const logoutBtn = $("logout-admin");
+    const existing = $("manage-admins-btn");
+    if (!isMasterAdmin()) {
+      existing?.remove();
+      return;
+    }
+    if (!logoutBtn || existing) return;
+    const btn = document.createElement("button");
+    btn.id = "manage-admins-btn";
+    btn.type = "button";
+    btn.className = "button button-secondary";
+    btn.style.marginRight = "8px";
+    btn.innerHTML = `${icon("users", 16)} Ադմիններ`;
+    btn.addEventListener("click", openAdminsManagerModal);
+    logoutBtn.parentElement?.insertBefore(btn, logoutBtn);
+  }
+
+  function setupJuniorRowMarkup(index) {
+    return `<div class="auth-setup-group" data-junior-row="${index}">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <span class="auth-account-number">Փոքր ադմին ${index} (միայն պատվեր և պարտքեր)</span>
+        <button type="button" class="button button-ghost" data-remove-junior-row="${index}" style="padding:4px 8px;font-size:12px">Հեռացնել</button>
+      </div>
+      <label class="auth-label" for="auth-junior-name-${index}">Անուն</label>
+      <input id="auth-junior-name-${index}" class="auth-input auth-junior-name" maxlength="60" value="Վաճառող ${index}" required>
+      <label class="auth-label" for="auth-junior-pin-${index}">Անձնական կոդ (առնվազն 6 նիշ)</label>
+      <input id="auth-junior-pin-${index}" class="auth-input auth-junior-pin" type="password" inputmode="numeric" minlength="6" maxlength="32" pattern="[0-9]{6,32}" placeholder="Միայն թվեր" required autocomplete="new-password">
+    </div>`;
+  }
+
   function authScreen() {
     document.body.classList.add("auth-locked");
+    document.body.classList.remove("is-operator-admin");
     clearTimeout(syncTimer);
     syncDirty = false;
     signedInAdmin = null;
@@ -2833,7 +3509,24 @@
     STORAGE_KEY = null;
     const accounts = getAccounts();
     authRoot.classList.remove("hidden");
-    authRoot.innerHTML = `<div class="auth-card"><div class="auth-logo">◆ <b>HAK <span>GROUP</span></b></div><div class="auth-eyebrow">ԵՐԿՈՒ ԱԴՄԻՆ · ԱՌԱՆՁԻՆ ՏՎՅԱԼՆԵՐ</div><h1>${accounts ? "Մուտք ադմինի հաշիվ" : "Ստեղծել երկու ադմինների հաշիվները"}</h1><p>${accounts ? "Ընտրեք ձեր հաշիվը և գրեք ձեր անձնական մուտքի կոդը։" : "Առաջին գործարկումն է․ սահմանեք յուրաքանչյուր ադմինի անունն ու տարբեր մուտքի կոդերը։"}</p><form id="auth-form" autocomplete="off">${accounts ? `<label class="auth-label" for="auth-account">Ադմին</label><select id="auth-account" class="auth-input">${accounts.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("")}</select><label class="auth-label" for="auth-pin">Մուտքի կոդ</label><input id="auth-pin" class="auth-input" type="password" inputmode="numeric" minlength="6" maxlength="32" placeholder="Մուտքագրեք ձեր կոդը" required autocomplete="off">` : [1, 2].map((i) => `<div class="auth-setup-group"><span class="auth-account-number">Ադմին ${i}</span><label class="auth-label" for="auth-name-${i}">Անուն</label><input id="auth-name-${i}" class="auth-input" maxlength="60" value="Ադմին ${i}" required><label class="auth-label" for="auth-pin-${i}">Անձնական կոդ (առնվազն 6 նիշ)</label><input id="auth-pin-${i}" class="auth-input" type="password" inputmode="numeric" minlength="6" maxlength="32" pattern="[0-9]{6,32}" placeholder="Միայն թվեր" required autocomplete="new-password"></div>`).join("")}<p id="auth-error" class="auth-error" role="alert" hidden></p><button class="auth-submit" type="submit">${accounts ? "Մուտք գործել" : "Ստեղծել հաշիվները"}</button></form><div class="auth-foot">Այս տարբերակում տվյալները բաժանված են միայն տվյալ բրաուզերում։ Սա սերվերային անվտանգ մուտք չէ։</div></div>`;
+    authRoot.innerHTML = `<div class="auth-card"><div class="auth-logo">◆ <b>HAK <span>GROUP</span></b></div><div class="auth-eyebrow">ՄԱՅՐ ԱԴՄԻՆ ԵՎ ՓՈՔՐ ԱԴՄԻՆՆԵՐ</div><h1>${accounts ? "Մուտք համակարգ" : "Ստեղծել Մայր ադմին"}</h1><p>${accounts ? "Ընտրեք ձեր հաշիվը և մուտքագրեք ձեր անձնական կոդը։" : "Սկզբում ստեղծվում է Մայր ադմինը (լիարժեք իրավունքներով), որից հետո կարող եք ավելացնել փոքր ադմիններ։"}</p><form id="auth-form" autocomplete="off">${accounts ? `<label class="auth-label" for="auth-account">Ընտրեք հաշիվը</label><select id="auth-account" class="auth-input">${accounts.map((a) => `<option value="${esc(a.id)}">${esc(a.name)} · ${a.role === "master" ? "Մայր ադմին" : "Փոքր ադմին"}</option>`).join("")}</select><label class="auth-label" for="auth-pin">Մուտքի կոդ</label><input id="auth-pin" class="auth-input" type="password" inputmode="numeric" minlength="6" maxlength="32" placeholder="Մուտքագրեք ձեր կոդը" required autocomplete="off">` : `<div class="auth-setup-group"><span class="auth-account-number">Մայր ադմին (Լիարժեք կառավարում)</span><label class="auth-label" for="auth-master-name">Անուն</label><input id="auth-master-name" class="auth-input" maxlength="60" value="Մայր ադմին" required><label class="auth-label" for="auth-master-pin">Անձնական կոդ (առնվազն 6 նիշ)</label><input id="auth-master-pin" class="auth-input" type="password" inputmode="numeric" minlength="6" maxlength="32" pattern="[0-9]{6,32}" placeholder="Միայն թվեր" required autocomplete="new-password"></div><div id="setup-juniors-list"></div><button type="button" id="add-setup-junior-btn" class="button button-secondary" style="width:100%;margin-bottom:12px">+ Ավելացնել փոքր ադմին (ըստ ցանկության)</button>`}<p id="auth-error" class="auth-error" role="alert" hidden></p><button class="auth-submit" type="submit">${accounts ? "Մուտք գործել" : "Ստեղծել Մայր ադմին"}</button></form><div class="auth-foot">Մայր ադմինը կարող է հետո ավելացնել կամ հեռացնել փոքր ադմիններին։</div></div>`;
+
+    if (!accounts) {
+      let juniorCounter = 0;
+      $("add-setup-junior-btn")?.addEventListener("click", () => {
+        juniorCounter += 1;
+        $("setup-juniors-list").insertAdjacentHTML(
+          "beforeend",
+          setupJuniorRowMarkup(juniorCounter),
+        );
+      });
+      $("setup-juniors-list")?.addEventListener("click", (ev) => {
+        const rm = ev.target.closest("[data-remove-junior-row]");
+        if (!rm) return;
+        rm.closest(".auth-setup-group")?.remove();
+      });
+    }
+
     $("auth-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       const button = e.target.querySelector("button[type=submit]");
@@ -2841,34 +3534,61 @@
       authMessage("");
       try {
         if (!accounts) {
-          const pins = [$("auth-pin-1").value, $("auth-pin-2").value];
-          if (!pins.every((v) => /^\d{6,32}$/.test(v)))
-            throw Error("Կոդերը պետք է ունենան առնվազն 6 թվանշան։");
-          if (pins[0] === pins[1])
-            throw Error("Երկու ադմինների կոդերը պետք է տարբեր լինեն։");
-          const names = [
-            $("auth-name-1").value.trim(),
-            $("auth-name-2").value.trim(),
+          const masterName = $("auth-master-name").value.trim();
+          const masterPin = $("auth-master-pin").value;
+          const juniorGroups = [
+            ...$("setup-juniors-list").querySelectorAll(".auth-setup-group"),
           ];
-          if (!names[0] || !names[1])
-            throw Error("Նշեք երկու ադմինների անունները։");
-          const rows = [];
-          for (let i = 0; i < 2; i++) {
+          const juniorNames = juniorGroups.map((g) =>
+            g.querySelector(".auth-junior-name").value.trim(),
+          );
+          const juniorPins = juniorGroups.map(
+            (g) => g.querySelector(".auth-junior-pin").value,
+          );
+
+          const allNames = [masterName, ...juniorNames];
+          const allPins = [masterPin, ...juniorPins];
+
+          if (allNames.some((n) => n.length < 2))
+            throw Error("Նշեք բոլոր ադմինների անունները (առնվազն 2 նիշ)։");
+          if (!allPins.every((v) => /^\d{6,32}$/.test(v)))
+            throw Error("Բոլոր կոդերը պետք է ունենան 6–32 թվանշան։");
+          if (new Set(allPins).size !== allPins.length)
+            throw Error("Բոլոր ադմինների կոդերը պետք է տարբեր լինեն։");
+
+          const now = new Date().toISOString();
+          const masterSalt = randomSalt();
+          const rows = [
+            {
+              id: "admin1",
+              name: masterName,
+              role: "master",
+              salt: masterSalt,
+              hash: await secureHash(masterPin, masterSalt),
+              createdAt: now,
+              updatedAt: now,
+            },
+          ];
+
+          for (let i = 0; i < juniorGroups.length; i++) {
             const salt = randomSalt();
             rows.push({
-              id: `admin${i + 1}`,
-              name: names[i],
+              id: `admin${i + 2}`,
+              name: juniorNames[i],
+              role: "operator",
               salt,
-              hash: await secureHash(pins[i], salt),
+              hash: await secureHash(juniorPins[i], salt),
+              createdAt: now,
+              updatedAt: now,
             });
           }
-          // Նախորդ ընդհանուր տվյալները տեղափոխվում են առաջին ադմինի մոտ։
+
           const old = localStorage.getItem("buildmart_pos_v1");
           if (old && !localStorage.getItem(adminStorageKey("admin1")))
             localStorage.setItem(adminStorageKey("admin1"), old);
           localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(rows));
           authScreen();
-          authMessage("Հաշիվները ստեղծված են։ Ընտրեք ադմինին և մուտք գործեք։");
+          authMessage("Հաշիվները ստեղծված են։ Ընտրեք հաշիվը և մուտք գործեք։");
         } else {
           const acct = accounts.find((a) => a.id === $("auth-account").value);
           const answer = await secureHash($("auth-pin").value, acct.salt);
@@ -2876,10 +3596,14 @@
           signedInAdmin = acct;
           STORAGE_KEY = adminStorageKey(acct.id);
           state = loadState();
+          syncAdminsMetaToState();
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
           authRoot.classList.add("hidden");
           document.body.classList.remove("auth-locked");
-          $("sidebar-admin-name").textContent = acct.name;
-          $("topbar-admin-name").textContent = acct.name;
+          const displayLabel = `${acct.name} (${acct.role === "master" ? "Մայր ադմին" : "Փոքր ադմին"})`;
+          $("sidebar-admin-name").textContent = displayLabel;
+          $("topbar-admin-name").textContent = displayLabel;
+          ensureManageAdminsButton();
           ui.view = "pos";
           ui.posStage = "choose";
           ui.clientQuery = "";

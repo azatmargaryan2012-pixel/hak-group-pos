@@ -24,7 +24,8 @@ const server=http.createServer(async(req,res)=>{
         let raw='', bytes=0;
         for await(const chunk of req){bytes+=chunk.length;if(bytes>3_000_000)return json(res,413,{error:'Տվյալների ծավալը չափազանց մեծ է։'});raw+=chunk;}
         let payload;try{payload=JSON.parse(raw);}catch{return json(res,400,{error:'Սխալ JSON'});}
-        if(!['admin1','admin2'].includes(payload.adminId) || !payload.state || !Array.isArray(payload.state.products) || !Array.isArray(payload.state.customers) || !Array.isArray(payload.state.orders)) return json(res,400,{error:'Անվավեր տվյալներ'});
+        const adminId = String(payload.adminId || '').trim();
+        if(!/^[a-zA-Z0-9_-]{2,40}$/.test(adminId) || !payload.state || !Array.isArray(payload.state.products) || !Array.isArray(payload.state.customers) || !Array.isArray(payload.state.orders)) return json(res,400,{error:'Անվավեր տվյալներ'});
         const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),25000);
         try {
           const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...payload,secret}),redirect:'follow',signal:controller.signal});

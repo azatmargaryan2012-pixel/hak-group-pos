@@ -109,6 +109,41 @@
           <div class="report-date-controls"><label for="report-date">Հաշվետվության օր</label><input id="report-date" type="date" aria-label="Ընտրել հաշվետվության օրը"><button class="button button-secondary" type="button" id="report-today">Այսօր</button></div>
         </div>
         <section id="kpi-row" class="kpi-row" aria-label="Խանութի վիճակագրություն"></section>
+
+        <section class="surface-card" id="monthly-accumulation-card" style="padding:20px;margin-bottom:20px" aria-label="Ամսական կուտակված գումար">
+          <div class="list-tools" style="margin-bottom:14px">
+            <div>
+              <span class="report-eyebrow">ԱՄՍԱԿԱՆ ԿՈՒՏԱԿՈՒՄ</span>
+              <h2 style="margin:2px 0 4px">1 ամսվա ընթացքում կուտակված գումարը</h2>
+              <p style="margin:0;color:var(--muted,#64748b);font-size:13px">Ընտրեք ամիսը՝ տվյալ ամսվա փաստացի կուտակված գումարը, ընդհանուր վաճառքը և պարտքը տեսնելու համար։</p>
+            </div>
+            <div class="report-date-controls">
+              <label for="report-month">Ընտրել ամիսը</label>
+              <input id="report-month" type="month" aria-label="Ընտրել հաշվետվության ամիսը">
+              <button class="button button-secondary" type="button" id="report-this-month">Այս ամիս</button>
+            </div>
+          </div>
+          <div id="report-monthly-summary" class="report-secondary" aria-live="polite"></div>
+
+          <div style="margin-top:22px;padding-top:18px;border-top:1px solid var(--border,rgba(148,163,184,0.22))">
+            <div class="list-tools" style="margin-bottom:14px">
+              <div>
+                <span class="report-eyebrow">ԱԴՄԻՆՆԵՐԻ ԱՄՍԱԿԱՆ ԿՈՒՏԱԿՈՒՄ</span>
+                <h3 style="margin:2px 0 4px">Յուրաքանչյուր ադմինի ամսական կուտակումը</h3>
+                <p style="margin:0;color:var(--muted,#64748b);font-size:13px">Ընտրեք կոնկրետ ադմինին՝ տեսնելու համար, թե ընտրված ամսում քանի գումար է կուտակել (կամ դիտեք բոլոր ադմինների ցանկը)։</p>
+              </div>
+              <div class="report-date-controls">
+                <label for="report-admin-select">Ընտրել ադմինին</label>
+                <select id="report-admin-select" class="field-select" aria-label="Ընտրել ադմինին հաշվետվության համար">
+                  <option value="all">Բոլոր ադմինները (ընդհանուր)</option>
+                </select>
+              </div>
+            </div>
+            <div id="report-admin-selected-summary" class="report-secondary" aria-live="polite"></div>
+            <div id="report-admins-breakdown" class="responsive-table" style="margin-top:14px"></div>
+          </div>
+        </section>
+
         <div id="report-secondary" class="report-secondary" aria-live="polite"></div>
         <div class="report-grid">
           <section class="panel-table surface-card"><div class="report-panel-head"><h2>Օրվա պատվերները</h2><p>Ընտրված օրվա գրանցված պատվերները և դրանց վճարումները</p></div><div id="report-orders" class="responsive-table"></div></section>
