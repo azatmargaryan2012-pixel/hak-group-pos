@@ -23,6 +23,7 @@
     <div class="side-section-label">ԱՇԽԱՏԱՆՔԱՅԻՆ ՏԱՐԱԾՔ</div>
     <nav id="main-nav" class="main-nav" aria-label="Բաժիններ">
       <button class="nav-item is-current" type="button" data-action="navigate" data-view="pos" aria-current="page"><span data-icon="layout-dashboard"></span><span>Վաճառքի վահանակ</span></button>
+      <button class="nav-item" type="button" data-action="navigate" data-view="reports"><span data-icon="trending-up"></span><span>Արդյունքներ և վիճակագրություն</span></button>
       <button class="nav-item" type="button" data-action="navigate" data-view="orders"><span data-icon="receipt"></span><span>Պատվերների պատմություն</span></button>
       <button class="nav-item" type="button" data-action="navigate" data-view="customers"><span data-icon="users"></span><span>Հաճախորդներ</span></button>
       <button class="nav-item" type="button" data-action="navigate" data-view="debts"><span data-icon="wallet"></span><span>Պարտքերի հաշվառում</span><span id="side-debt-count" class="nav-counter">0</span></button>
@@ -62,8 +63,6 @@
         <div class="heading-actions"><button class="button button-secondary" type="button" data-action="new-customer"><span data-icon="user-plus"></span><span>Նոր հաճախորդ</span></button><button class="button button-primary" type="button" data-action="new-product"><span data-icon="plus"></span><span>Նոր ապրանք</span></button></div>
       </div>
 
-      <!-- Հիմնական 4 ցուցանիշները -->
-      <section id="kpi-row" class="kpi-row" aria-label="Խանութի վիճակագրություն"></section>
 
       <!-- Վաճառք՝ նախ հաճախորդ, հետո ապրանքներ -->
       <section id="view-pos" class="view-section" aria-label="Նոր պատվեր">
@@ -100,6 +99,55 @@
             </div>
             <button class="persistent-total-button" type="button" data-action="jump-to-order">Դիտել պատվերը <span aria-hidden="true">↑</span></button>
           </div>
+        </div>
+      </section>
+
+      <!-- Օրվա և ընդհանուր բիզնես արդյունքները՝ վաճառքի էջից առանձին -->
+      <section id="view-reports" class="view-section hidden" aria-label="Օրվա արդյունքներ և վիճակագրություն">
+        <div class="report-head surface-card">
+          <div><span class="report-eyebrow">HAK GROUP / ԱՐԴՅՈՒՆՔՆԵՐ</span><h2>Օրվա ֆինանսական հաշվետվություն</h2><p>Ընտրիր ամսաթիվը՝ տվյալ օրվա պատվերները, ստացված գումարները և վաճառված ապրանքները տեսնելու համար։</p></div>
+          <div class="report-date-controls"><label for="report-date">Հաշվետվության օր</label><input id="report-date" type="date" aria-label="Ընտրել հաշվետվության օրը"><button class="button button-secondary" type="button" id="report-today">Այսօր</button></div>
+        </div>
+        <section id="kpi-row" class="kpi-row" aria-label="Խանութի վիճակագրություն"></section>
+
+        <section class="surface-card" id="monthly-accumulation-card" style="padding:20px;margin-bottom:20px" aria-label="Ամսական կուտակված գումար">
+          <div class="list-tools" style="margin-bottom:14px">
+            <div>
+              <span class="report-eyebrow">ԱՄՍԱԿԱՆ ԿՈՒՏԱԿՈՒՄ</span>
+              <h2 style="margin:2px 0 4px">1 ամսվա ընթացքում կուտակված գումարը</h2>
+              <p style="margin:0;color:var(--muted,#64748b);font-size:13px">Ընտրեք ամիսը՝ տվյալ ամսվա փաստացի կուտակված գումարը, ընդհանուր վաճառքը և պարտքը տեսնելու համար։</p>
+            </div>
+            <div class="report-date-controls">
+              <label for="report-month">Ընտրել ամիսը</label>
+              <input id="report-month" type="month" aria-label="Ընտրել հաշվետվության ամիսը">
+              <button class="button button-secondary" type="button" id="report-this-month">Այս ամիս</button>
+            </div>
+          </div>
+          <div id="report-monthly-summary" class="report-secondary" aria-live="polite"></div>
+
+          <div style="margin-top:22px;padding-top:18px;border-top:1px solid var(--border,rgba(148,163,184,0.22))">
+            <div class="list-tools" style="margin-bottom:14px">
+              <div>
+                <span class="report-eyebrow">ԱԴՄԻՆՆԵՐԻ ԱՄՍԱԿԱՆ ԿՈՒՏԱԿՈՒՄ</span>
+                <h3 style="margin:2px 0 4px">Յուրաքանչյուր ադմինի ամսական կուտակումը</h3>
+                <p style="margin:0;color:var(--muted,#64748b);font-size:13px">Ընտրեք կոնկրետ ադմինին՝ տեսնելու համար, թե ընտրված ամսում քանի գումար է կուտակել (կամ դիտեք բոլոր ադմինների ցանկը)։</p>
+              </div>
+              <div class="report-date-controls">
+                <label for="report-admin-select">Ընտրել ադմինին</label>
+                <select id="report-admin-select" class="field-select" aria-label="Ընտրել ադմինին հաշվետվության համար">
+                  <option value="all">Բոլոր ադմինները (ընդհանուր)</option>
+                </select>
+              </div>
+            </div>
+            <div id="report-admin-selected-summary" class="report-secondary" aria-live="polite"></div>
+            <div id="report-admins-breakdown" class="responsive-table" style="margin-top:14px"></div>
+          </div>
+        </section>
+
+        <div id="report-secondary" class="report-secondary" aria-live="polite"></div>
+        <div class="report-grid">
+          <section class="panel-table surface-card"><div class="report-panel-head"><h2>Օրվա պատվերները</h2><p>Ընտրված օրվա գրանցված պատվերները և դրանց վճարումները</p></div><div id="report-orders" class="responsive-table"></div></section>
+          <section class="panel-table surface-card"><div class="report-panel-head"><h2>Վաճառված ապրանքներ</h2><p>Ընտրված օրվա ապրանքները՝ ըստ քանակի և արժեքի</p></div><div id="report-products" class="responsive-table"></div></section>
         </div>
       </section>
 
