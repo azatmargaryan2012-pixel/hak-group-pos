@@ -3696,7 +3696,15 @@
           const remoteTime = Date.parse(remoteNormalized.updatedAt || 0) || 0;
           const localTime = Date.parse((localState && localState.updatedAt) || 0) || 0;
 
-          if (forceApply || !localState || remoteTime > localTime) {
+          const remoteCounts =
+            (Array.isArray(remoteNormalized.products) ? remoteNormalized.products.length : 0) +
+            (Array.isArray(remoteNormalized.customers) ? remoteNormalized.customers.length : 0) +
+            (Array.isArray(remoteNormalized.orders) ? remoteNormalized.orders.length : 0);
+          const localCounts =
+            (Array.isArray(localState && localState.products) ? localState.products.length : 0) +
+            (Array.isArray(localState && localState.customers) ? localState.customers.length : 0) +
+            (Array.isArray(localState && localState.orders) ? localState.orders.length : 0);
+          if (forceApply || !localState || remoteTime > localTime || remoteCounts > localCounts) {
             localStorage.setItem(SHARED_DATA_KEY, JSON.stringify(remoteNormalized));
             if (state) {
               state = remoteNormalized;
