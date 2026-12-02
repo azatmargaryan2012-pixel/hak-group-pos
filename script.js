@@ -3605,6 +3605,7 @@
           if (answer !== acct.hash) throw Error("Մուտքի կոդը սխալ է։");
           signedInAdmin = acct;
           STORAGE_KEY = adminStorageKey(acct.id);
+          await pullFromCloud({ forceApply: true });
           state = loadState();
           syncAdminsMetaToState();
           localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -3766,6 +3767,6 @@
     if (document.visibilityState === "visible") {
       pullFromCloud();
     }
-  }, 20000);
+  }, 8000);
 
 })();
