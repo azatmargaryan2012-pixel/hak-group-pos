@@ -6,10 +6,13 @@
   "use strict";
 
   // Յուրաքանչյուր ադմինի տվյալները պահվում են իր սեփական անվանատարածքում։
+  const SHARED_CLOUD_SYNC_V1 = true;
   const ACCOUNTS_KEY = "buildmart_pos_accounts_v2";
+  const SHARED_DATA_KEY = "buildmart_pos_shared_state_v1";
+  const sharedStorageKey = () => SHARED_DATA_KEY;
   let STORAGE_KEY = null;
   let signedInAdmin = null;
-  const adminStorageKey = (id) => `buildmart_pos_data_v2_${id}`;
+  const adminStorageKey = (_id) => SHARED_DATA_KEY;
   const isMasterAdmin = () =>
     Boolean(signedInAdmin && (signedInAdmin.role === "master" || signedInAdmin.id === "admin1"));
   function requireMasterAdmin(actionLabel = "Այս գործողությունը") {
@@ -574,6 +577,13 @@
       admins: [],
     };
   }
+  function touchStateTimestamp(target) {
+    if (target && typeof target === "object") {
+      if (!target.updatedAt) target.updatedAt = new Date().toISOString();
+    }
+    return target;
+  }
+
   function loadState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -3625,4 +3635,137 @@
     authScreen();
   });
   authScreen();
+
+
+  let cloudPullInFlight = null;
+
+  function mergeAccountsList(localList, remoteList) {
+    const map = new Map();
+    for (const acc of (Array.isArray(localList) ? localList : [])) {
+      if (acc && acc.id) map.set(acc.id, acc);
+    }
+    for (const acc of (Array.isArray(remoteList) ? remoteList : [])) {
+      if (!acc || !acc.id) continue;
+      const prev = map.get(acc.id);
+      if (!prev) {
+        map.set(acc.id, acc);
+      } else {
+        const prevTime = Date.parse(prev.updatedAt || prev.createdAt || 0) || 0;
+        const nextTime = Date.parse(acc.updatedAt || acc.createdAt || 0) || 0;
+        if (nextTime >= prevTime) map.set(acc.id, { ...prev, ...acc });
+      }
+    }
+    return Array.from(map.values());
+  }
+
+  async function pullFromCloud(options = {}) {
+    const forceApply = Boolean(options.forceApply);
+    if (cloudPullInFlight) return cloudPullInFlight;
+    cloudPullInFlight = (async () => {
+      try {
+        const res = await fetch("/api/sheets/load", {
+          method: "GET",
+          cache: "no-store"
+        });
+        if (!res.ok) return null;
+        const data = await res.json();
+        if (!data || !data.ok) return null;
+
+        let changed = false;
+        if (Array.isArray(data.accounts) && data.accounts.length > 0) {
+          let currentAccounts = [];
+          try { currentAccounts = JSON.parse(localStorage.getItem(ACCOUNTS_KEY) || "[]"); } catch (_) {}
+          const mergedAccounts = mergeAccountsList(currentAccounts, data.accounts);
+          const serializedAccounts = JSON.stringify(mergedAccounts);
+          if (serializedAccounts !== localStorage.getItem(ACCOUNTS_KEY)) {
+            localStorage.setItem(ACCOUNTS_KEY, serializedAccounts);
+            changed = true;
+          }
+        }
+
+        if (data.state && typeof data.state === "object") {
+          const remoteNormalized = normalizeState(data.state);
+          remoteNormalized.updatedAt = data.state.updatedAt || data.updatedAt || new Date().toISOString();
+          let localState = null;
+          try {
+            const rawLocal = localStorage.getItem(SHARED_DATA_KEY);
+            if (rawLocal) localState = JSON.parse(rawLocal);
+          } catch (_) {}
+
+          const remoteTime = Date.parse(remoteNormalized.updatedAt || 0) || 0;
+          const localTime = Date.parse((localState && localState.updatedAt) || 0) || 0;
+
+          if (forceApply || !localState || remoteTime > localTime) {
+            localStorage.setItem(SHARED_DATA_KEY, JSON.stringify(remoteNormalized));
+            if (state) {
+              state = remoteNormalized;
+              changed = true;
+            }
+          }
+        }
+
+        if (changed && typeof renderAll === "function" && signedInAdmin) {
+          renderAll();
+        }
+        return { ok: true, changed };
+      } catch (_) {
+        return null;
+      } finally {
+        cloudPullInFlight = null;
+      }
+    })();
+    return cloudPullInFlight;
+  }
+
+  const origSyncToSheets = typeof syncToSheets === "function" ? syncToSheets : null;
+  if (origSyncToSheets) {
+    syncToSheets = async function patchedSyncToSheets() {
+      let accountsSnapshot = [];
+      try { accountsSnapshot = JSON.parse(localStorage.getItem(ACCOUNTS_KEY) || "[]"); } catch (_) {}
+      if (state && typeof state === "object") {
+        state.updatedAt = new Date().toISOString();
+        try { localStorage.setItem(SHARED_DATA_KEY, JSON.stringify(state)); } catch (_) {}
+      }
+      const origFetch = window.fetch.bind(window);
+      window.fetch = async (input, init = {}) => {
+        const url = typeof input === "string" ? input : (input && input.url) || "";
+        if (url.includes("/api/sheets/sync") && init && typeof init.body === "string") {
+          try {
+            const parsed = JSON.parse(init.body);
+            parsed.accounts = accountsSnapshot;
+            parsed.state = state;
+            init = { ...init, body: JSON.stringify(parsed) };
+          } catch (_) {}
+        }
+        return origFetch(input, init);
+      };
+      try {
+        return await origSyncToSheets();
+      } finally {
+        window.fetch = origFetch;
+      }
+    };
+  }
+
+  const origAuthScreen = typeof authScreen === "function" ? authScreen : null;
+  if (origAuthScreen) {
+    authScreen = function patchedAuthScreen() {
+      origAuthScreen();
+      pullFromCloud().then((res) => {
+        if (res && res.changed) {
+          origAuthScreen();
+        }
+      });
+    };
+  }
+
+  window.addEventListener("focus", () => {
+    pullFromCloud();
+  });
+  setInterval(() => {
+    if (document.visibilityState === "visible") {
+      pullFromCloud();
+    }
+  }, 20000);
+
 })();
