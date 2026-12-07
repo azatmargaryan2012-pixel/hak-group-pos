@@ -4674,6 +4674,14 @@
   }
 
   function applyAdminAndLogoutLayoutV6() {
+    const oldLogoutBtn = document.getElementById("logout-admin");
+    if (oldLogoutBtn) oldLogoutBtn.style.display = "none";
+    document.querySelectorAll("button").forEach((b) => {
+      if (b.id !== "v6-topbar-logout-btn" && b.id !== "v6-manage-admins-btn" && (b.textContent || "").trim() === "Դուրս գալ") {
+        b.style.display = "none";
+      }
+    });
+  
     const foot = document.querySelector(".sidebar-foot");
     if (foot && foot.parentElement) {
       let btn = document.getElementById("v6-manage-admins-btn");
