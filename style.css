@@ -4915,3 +4915,64 @@ body.has-persistent-total .main-content {
   overflow: hidden !important;
   text-overflow: ellipsis !important;
 }
+
+
+/* SIDEBAR_FOOT_CLEAN_FIX_V2 */
+.sidebar {
+  overflow-x: hidden !important;
+}
+.sidebar-foot {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  row-gap: 10px !important;
+  column-gap: 10px !important;
+  margin-top: auto !important;
+  padding: 14px 10px 6px !important;
+  border-top: 1px solid var(--sidebar-line) !important;
+  width: 100% !important;
+  max-width: 100% !important;
+}
+.sidebar-foot .admin-avatar {
+  flex: 0 0 36px !important;
+  width: 36px !important;
+  height: 36px !important;
+  border-radius: 10px !important;
+  display: grid !important;
+  place-items: center !important;
+  position: static !important;
+  z-index: 1 !important;
+}
+.sidebar-foot .admin-meta {
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 2px !important;
+}
+.sidebar-foot .admin-meta strong,
+.sidebar-foot .admin-meta span {
+  display: block !important;
+  max-width: 100% !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+.sidebar-foot .online-dot {
+  flex: 0 0 8px !important;
+  width: 8px !important;
+  height: 8px !important;
+  margin-left: 0 !important;
+}
+.sidebar-foot .logout-button {
+  flex: 0 0 100% !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+  position: static !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  text-align: center !important;
+}
