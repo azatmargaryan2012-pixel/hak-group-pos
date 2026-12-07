@@ -2730,6 +2730,202 @@
     ui.modalKind = "invoice";
   }
 
+
+// WAYBILL_IFRAME_PRINT_V4
+  function printInvoiceClean() {
+    const paper = document.getElementById("invoice-paper");
+    if (!paper) {
+      window.print();
+      return;
+    }
+    const oldFrame = document.getElementById("waybill-print-frame");
+    if (oldFrame) oldFrame.remove();
+
+    const iframe = document.createElement("iframe");
+    iframe.id = "waybill-print-frame";
+    iframe.style.position = "fixed";
+    iframe.style.right = "0";
+    iframe.style.bottom = "0";
+    iframe.style.width = "0";
+    iframe.style.height = "0";
+    iframe.style.border = "0";
+    iframe.setAttribute("aria-hidden", "true");
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentWindow && iframe.contentWindow.document;
+    if (!doc) {
+      window.print();
+      return;
+    }
+
+    doc.open();
+    doc.write(`<!doctype html>
+<html lang="hy">
+<head>
+  <meta charset="utf-8">
+  <title>Ելքի ապրանքագիր</title>
+  <style>
+    @page {
+      size: A4 portrait;
+      margin: 10mm;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      padding: 0;
+      background: #ffffff;
+      color: #111827;
+      font-family: "Noto Sans Armenian", Arial, sans-serif;
+    }
+    .waybill-paper {
+      width: 100%;
+      background: #ffffff;
+      color: #111827;
+    }
+    .waybill-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 16px;
+    }
+    .waybill-title {
+      font-size: 16px;
+      font-weight: 700;
+      font-style: italic;
+    }
+    .waybill-oper {
+      font-size: 12px;
+      color: #334155;
+    }
+    .waybill-line-under-title {
+      border-top: 1px solid #475569;
+      margin: 6px 0 14px;
+      padding-top: 4px;
+      font-size: 11px;
+      color: #334155;
+      width: 240px;
+    }
+    .waybill-meta-grid {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 12px;
+      font-size: 12px;
+    }
+    .waybill-meta-left {
+      display: grid;
+      gap: 4px;
+    }
+    .waybill-meta-row {
+      display: grid;
+      grid-template-columns: 95px 1fr;
+      gap: 8px;
+    }
+    .waybill-meta-row span {
+      color: #475569;
+    }
+    .waybill-project {
+      font-size: 12px;
+      color: #334155;
+      padding-right: 90px;
+    }
+    .waybill-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+    .waybill-table th,
+    .waybill-table td {
+      border: 1px solid #475569;
+      padding: 5px 8px;
+      line-height: 1.25;
+    }
+    .waybill-table thead th {
+      background: #f8fafc;
+      font-weight: 700;
+      text-align: center;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .waybill-table td.num-col,
+    .waybill-table td.sku-col {
+      text-align: center;
+      white-space: nowrap;
+    }
+    .waybill-table td.name-col {
+      text-align: left;
+    }
+    .waybill-table td.qty-col,
+    .waybill-table td.price-col,
+    .waybill-table td.sum-col {
+      text-align: right;
+      white-space: nowrap;
+    }
+    .waybill-table td.unit-col {
+      text-align: center;
+      white-space: nowrap;
+    }
+    .waybill-total-row td {
+      border-top: 1.5px solid #111827;
+      font-weight: 700;
+    }
+    .waybill-total-label {
+      text-align: right;
+      border-left: none !important;
+      border-bottom: none !important;
+    }
+    .waybill-total-val {
+      text-align: right;
+    }
+    .waybill-thanks {
+      margin-top: 14px;
+      font-size: 11.5px;
+      font-style: italic;
+      color: #334155;
+    }
+    .waybill-summary-words {
+      margin-top: 10px;
+      font-size: 12px;
+      line-height: 1.45;
+    }
+    .waybill-sign-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 48px;
+      margin-top: 22px;
+    }
+    .waybill-sign-box {
+      display: flex;
+      align-items: flex-end;
+      gap: 10px;
+      font-size: 12px;
+    }
+    .waybill-sign-line {
+      flex: 1;
+      border-bottom: 1px solid #334155;
+      height: 16px;
+    }
+  </style>
+</head>
+<body>${paper.outerHTML}</body>
+</html>`);
+    doc.close();
+
+    setTimeout(() => {
+      try {
+        iframe.contentWindow.focus();
+        iframe.contentWindow.print();
+      } catch (_) {
+        window.print();
+      }
+      setTimeout(() => {
+        if (iframe && iframe.parentNode) iframe.parentNode.removeChild(iframe);
+      }, 1500);
+    }, 120);
+  }
+
   function confirmReset() {
     if (!requireMasterAdmin("Տվյալները զրոյացնելը")) return;
     const body = `<div class="notice-box">${icon("alert-triangle")}<span><strong>Ուշադրություն։</strong> Այս գործողությունը կջնջի բոլոր հաճախորդները, ապրանքները, պատվերները, պարտքերն ու պատմությունը և կմաքրի տվյալները։ Նախ կատարեք պահուստավորում, եթե դրանք ձեզ անհրաժեշտ են։</span></div>`;
@@ -3018,7 +3214,7 @@
         openInvoice(id);
         break;
       case "print-invoice":
-        window.print();
+        printInvoiceClean();
         break;
       case "customer-details":
         openCustomerPage(id);
