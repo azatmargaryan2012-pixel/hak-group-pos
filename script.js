@@ -4774,44 +4774,134 @@
 
 
   function applyAdminAndLogoutLayoutV6() {
-    const oldLogoutBtn = document.getElementById("logout-admin");
-    if (oldLogoutBtn) oldLogoutBtn.style.display = "none";
-    document.querySelectorAll("button").forEach((b) => {
-      if (b.id !== "v6-topbar-logout-btn" && b.id !== "v6-manage-admins-btn" && (b.textContent || "").trim() === "Դուրս գալ") {
-        b.style.display = "none";
-      }
-    });
-  
-    const foot = document.querySelector(".sidebar-foot");
-    if (foot && foot.parentElement) {
-      let btn = document.getElementById("v6-manage-admins-btn");
-      if (!btn) {
-        btn = document.createElement("button");
-        btn.id = "v6-manage-admins-btn";
-        btn.type = "button";
-        btn.className = "nav-item";
-        btn.style.margin = "0 12px 8px";
-        btn.innerHTML = `<span>👥</span><span>Ադմինների վահանակ</span>`;
-        btn.addEventListener("click", openManageAdminsModalV6);
-        foot.parentElement.insertBefore(btn, foot);
-      }
-      btn.style.display = "";
+    const styleId = "v6-admin-logout-pretty-style";
+    if (!document.getElementById(styleId)) {
+      const st = document.createElement("style");
+      st.id = styleId;
+      st.textContent = `
+        .v6-sidebar-action-row {
+          display: grid;
+          grid-template-columns: 1fr auto;
+          gap: 8px;
+          margin-top: 10px;
+          padding-top: 10px;
+          border-top: 1px solid rgba(148, 163, 184, 0.14);
+          align-items: center;
+        }
+        .v6-pretty-admin-btn {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 7px;
+          padding: 9px 12px;
+          border-radius: 12px;
+          border: 1px solid rgba(96, 165, 250, 0.34);
+          background: linear-gradient(135deg, rgba(59, 130, 246, 0.22), rgba(99, 102, 241, 0.18));
+          color: #e0f2fe;
+          font-size: 12.5px;
+          font-weight: 700;
+          cursor: pointer;
+          transition: transform .15s ease, background .15s ease, border-color .15s ease, box-shadow .15s ease;
+          box-shadow: 0 6px 16px rgba(37, 99, 235, 0.18);
+          white-space: nowrap;
+        }
+        .v6-pretty-admin-btn:hover {
+          transform: translateY(-1px);
+          border-color: rgba(147, 197, 253, 0.55);
+          background: linear-gradient(135deg, rgba(59, 130, 246, 0.34), rgba(99, 102, 241, 0.28));
+          box-shadow: 0 10px 22px rgba(59, 130, 246, 0.28);
+        }
+        .v6-pretty-logout-btn {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 6px;
+          padding: 9px 11px;
+          border-radius: 12px;
+          border: 1px solid rgba(248, 113, 113, 0.34);
+          background: linear-gradient(135deg, rgba(239, 68, 68, 0.18), rgba(127, 29, 29, 0.24));
+          color: #fecaca;
+          font-size: 12.5px;
+          font-weight: 700;
+          cursor: pointer;
+          transition: transform .15s ease, background .15s ease, border-color .15s ease, box-shadow .15s ease;
+          box-shadow: 0 6px 16px rgba(185, 28, 28, 0.16);
+          white-space: nowrap;
+        }
+        .v6-pretty-logout-btn:hover {
+          transform: translateY(-1px);
+          border-color: rgba(252, 165, 165, 0.55);
+          background: linear-gradient(135deg, rgba(239, 68, 68, 0.30), rgba(153, 27, 27, 0.35));
+          box-shadow: 0 10px 22px rgba(220, 38, 28, 0.26);
+        }
+      `;
+      document.head.appendChild(st);
     }
 
-    const oldTopAdminsBtn = document.getElementById("v6-manage-admins-topbar-btn");
-    if (oldTopAdminsBtn && oldTopAdminsBtn.parentElement) {
-      oldTopAdminsBtn.parentElement.removeChild(oldTopAdminsBtn);
+    const sidebarFoot = document.querySelector(".sidebar-foot");
+    const topbarActions = document.querySelector(".topbar-actions");
+    const isSignedIn = Boolean(typeof signedInAdmin !== "undefined" && signedInAdmin);
+
+    if (sidebarFoot) {
+      let row = sidebarFoot.querySelector(".v6-sidebar-action-row");
+      if (!row) {
+        row = document.createElement("div");
+        row.className = "v6-sidebar-action-row";
+        sidebarFoot.appendChild(row);
+      }
+      row.style.display = isSignedIn ? "grid" : "none";
+
+      let adminBtn = row.querySelector("#v6-manage-admins-btn");
+      if (!adminBtn) {
+        adminBtn = document.createElement("button");
+        adminBtn.type = "button";
+        adminBtn.id = "v6-manage-admins-btn";
+        adminBtn.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (typeof openManageAdminsModalV6 === "function") openManageAdminsModalV6();
+        });
+        row.appendChild(adminBtn);
+      }
+      adminBtn.className = "v6-pretty-admin-btn";
+      adminBtn.innerHTML = "<span>🛡️</span><span>Ադմիններ</span>";
+
+      let logoutBtn = row.querySelector("#v6-sidebar-logout-btn");
+      if (!logoutBtn) {
+        logoutBtn = document.createElement("button");
+        logoutBtn.type = "button";
+        logoutBtn.id = "v6-sidebar-logout-btn";
+        logoutBtn.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const origLogout = document.getElementById("logout-admin");
+          if (origLogout) {
+            origLogout.click();
+          } else if (typeof signOutAdmin === "function") {
+            signOutAdmin();
+          }
+        });
+        row.appendChild(logoutBtn);
+      }
+      logoutBtn.className = "v6-pretty-logout-btn";
+      logoutBtn.innerHTML = "<span>↪</span><span>Դուրս գալ</span>";
+
+      // Hide old duplicate/unstyleable bottom buttons if any
+      sidebarFoot.querySelectorAll("button, a").forEach((el) => {
+        if (el.closest(".v6-sidebar-action-row")) return;
+        const txt = (el.textContent || "").trim();
+        if (txt.includes("Դուրս գալ") || txt.includes("Ադմինների") || el.id === "logout-admin") {
+          el.style.display = "none";
+        }
+      });
     }
 
-    const topActions = document.querySelector(".topbar-actions");
-    if (topActions && !document.getElementById("v6-topbar-logout-btn")) {
-      const logoutBtn = document.createElement("button");
-      logoutBtn.id = "v6-topbar-logout-btn";
-      logoutBtn.type = "button";
-      logoutBtn.className = "button button-secondary small-button";
-      logoutBtn.textContent = "Դուրս գալ";
-      logoutBtn.addEventListener("click", triggerLogoutV6);
-      topActions.insertBefore(logoutBtn, topActions.firstChild);
+    // Keep topbar logout clean if present
+    if (topbarActions) {
+      const topLogout = topbarActions.querySelector("#logout-admin");
+      if (topLogout) {
+        topLogout.style.display = isSignedIn ? "" : "none";
+      }
     }
   }
 
