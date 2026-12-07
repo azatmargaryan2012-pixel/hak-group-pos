@@ -4849,7 +4849,30 @@
     }
 
     const sidebarFoot = document.querySelector(".sidebar-foot");
+    const sidebar = document.querySelector(".sidebar") || document.querySelector("aside");
+    const topbarActions = document.querySelector(".topbar-actions");
     const isSignedIn = Boolean(typeof signedInAdmin !== "undefined" && signedInAdmin);
+
+    // Remove/hide old sidebar "Ադմինների վահանակ" nav item / button outside our action row
+    if (sidebar) {
+      sidebar.querySelectorAll("button, a, li, .nav-item, .sidebar-item").forEach((el) => {
+        if (el.closest(".v6-sidebar-action-row")) return;
+        const txt = (el.textContent || "").trim();
+        if (txt === "Ադմինների վահանակ" || txt.includes("Ադմինների վահանակ")) {
+          el.style.display = "none";
+        }
+      });
+    }
+
+    // Remove/hide old topbar "Ադմիններ" button
+    if (topbarActions) {
+      topbarActions.querySelectorAll("button, a").forEach((el) => {
+        const txt = (el.textContent || "").trim();
+        if (txt === "Ադմիններ" || txt.includes("Ադմինների վահանակ") || el.id === "v6-topbar-admins-btn") {
+          el.style.display = "none";
+        }
+      });
+    }
 
     if (sidebarFoot) {
       let row = sidebarFoot.querySelector(".v6-sidebar-action-row");
