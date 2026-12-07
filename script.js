@@ -3884,4 +3884,129 @@
     return null;
   };
 
+
+  // UNIFIED_ACCOUNTS_AND_STATE_V6
+  const SHARED_STATE_KEY_V6 = typeof SHARED_DATA_KEY !== "undefined" ? SHARED_DATA_KEY : "hak_group_pos_shared_state_v1";
+  const ACCOUNTS_KEY_V6 = typeof ACCOUNTS_KEY !== "undefined" ? ACCOUNTS_KEY : "hak_group_pos_accounts_v1";
+
+  function readLocalAccountsV6() {
+    try {
+      const raw = localStorage.getItem(ACCOUNTS_KEY_V6);
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function writeLocalAccountsV6(list) {
+    try {
+      localStorage.setItem(ACCOUNTS_KEY_V6, JSON.stringify(Array.isArray(list) ? list : []));
+    } catch (_) {}
+  }
+
+  function hasMasterAdminV6(list) {
+    return (Array.isArray(list) ? list : []).some((a) => a && (a.role === "master" || a.isMaster === true));
+  }
+
+  function enforceSingleMasterAdminUI() {
+    const accs = readLocalAccountsV6();
+    if (!hasMasterAdminV6(accs)) return;
+    document.querySelectorAll("button, [role=button], a, label, option").forEach((el) => {
+      const txt = (el.textContent || "").trim();
+      if (/Մայր ադմին/i.test(txt) && /գրանց|ստեղծ|նոր|add|create/i.test(txt)) {
+        el.disabled = true;
+        el.style.opacity = "0.5";
+        el.style.pointerEvents = "none";
+      }
+    });
+  }
+
+  async function syncAccountsAndStateNowV6() {
+    const accs = readLocalAccountsV6();
+    const payload = {
+      adminId: (typeof signedInAdmin !== "undefined" && signedInAdmin && signedInAdmin.id) || "shared",
+      accounts: accs,
+      state: typeof state !== "undefined" && state && typeof state === "object" ? state : undefined
+    };
+    try {
+      const r = await fetch("/api/sheets/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      await r.json().catch(() => ({}));
+    } catch (_) {}
+  }
+
+  async function hydrateFromCloudBeforeRenderV6() {
+    try {
+      const res = await fetch("/api/sheets/load", { cache: "no-store" });
+      if (!res.ok) return false;
+      const data = await res.json();
+      if (!data || !data.ok) return false;
+
+      let changed = false;
+      if (Array.isArray(data.accounts) && data.accounts.length > 0) {
+        const currentAccs = readLocalAccountsV6();
+        const mergedAccs = typeof mergeAccountsList === "function"
+          ? mergeAccountsList(currentAccs, data.accounts)
+          : data.accounts;
+        if (JSON.stringify(mergedAccs) !== JSON.stringify(currentAccs)) {
+          writeLocalAccountsV6(mergedAccs);
+          changed = true;
+        }
+      }
+
+      if (data.state && typeof data.state === "object") {
+        const norm = typeof normalizeState === "function" ? normalizeState(data.state) : data.state;
+        norm.updatedAt = data.state.updatedAt || data.updatedAt || new Date().toISOString();
+        const serialized = JSON.stringify(norm);
+        try { localStorage.setItem(SHARED_STATE_KEY_V6, serialized); } catch (_) {}
+        if (typeof STORAGE_KEY !== "undefined" && STORAGE_KEY) {
+          try { localStorage.setItem(STORAGE_KEY, serialized); } catch (_) {}
+        }
+        if (typeof state !== "undefined") {
+          const prevStr = JSON.stringify(state || {});
+          if (prevStr !== serialized) {
+            state = norm;
+            changed = true;
+          }
+        }
+      }
+
+      enforceSingleMasterAdminUI();
+      return changed;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  setTimeout(async () => {
+    const changed = await hydrateFromCloudBeforeRenderV6();
+    if (changed) {
+      try { if (typeof authScreen === "function" && (!document.body.classList.contains("auth-locked") === false)) authScreen(); } catch (_) {}
+      try { if (typeof signedInAdmin !== "undefined" && signedInAdmin && typeof renderAll === "function") renderAll(); } catch (_) {}
+    }
+  }, 150);
+
+  document.addEventListener("submit", () => {
+    setTimeout(() => {
+      enforceSingleMasterAdminUI();
+      syncAccountsAndStateNowV6();
+    }, 500);
+  }, true);
+
+  document.addEventListener("click", (e) => {
+    const btn = e.target && e.target.closest ? e.target.closest("button, [role=button]") : null;
+    if (!btn) return;
+    const label = (btn.textContent || "").trim();
+    if (/Պահպանել|Ավելացնել|Գրանցել|Ստեղծել|Ձևակերպել|Հաստատել|Ջնջել/i.test(label)) {
+      setTimeout(() => {
+        enforceSingleMasterAdminUI();
+        syncAccountsAndStateNowV6();
+      }, 500);
+    }
+  }, true);
+
 })();
