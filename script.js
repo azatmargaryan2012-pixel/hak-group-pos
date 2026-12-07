@@ -3687,26 +3687,36 @@
         if (data.state && typeof data.state === "object") {
           const remoteNormalized = normalizeState(data.state);
           remoteNormalized.updatedAt = data.state.updatedAt || data.updatedAt || new Date().toISOString();
+
           let localState = null;
           try {
-            const rawLocal = localStorage.getItem(SHARED_DATA_KEY);
+            const rawLocal = (STORAGE_KEY && localStorage.getItem(STORAGE_KEY)) || localStorage.getItem(SHARED_DATA_KEY);
             if (rawLocal) localState = JSON.parse(rawLocal);
           } catch (_) {}
 
           const remoteTime = Date.parse(remoteNormalized.updatedAt || 0) || 0;
           const localTime = Date.parse((localState && localState.updatedAt) || 0) || 0;
 
-          const remoteCounts =
-            (Array.isArray(remoteNormalized.products) ? remoteNormalized.products.length : 0) +
-            (Array.isArray(remoteNormalized.customers) ? remoteNormalized.customers.length : 0) +
-            (Array.isArray(remoteNormalized.orders) ? remoteNormalized.orders.length : 0);
-          const localCounts =
-            (Array.isArray(localState && localState.products) ? localState.products.length : 0) +
-            (Array.isArray(localState && localState.customers) ? localState.customers.length : 0) +
-            (Array.isArray(localState && localState.orders) ? localState.orders.length : 0);
-          if (forceApply || !localState || remoteTime > localTime || remoteCounts > localCounts) {
-            localStorage.setItem(SHARED_DATA_KEY, JSON.stringify(remoteNormalized));
-            if (state) {
+          const remoteProducts = Array.isArray(remoteNormalized.products) ? remoteNormalized.products : [];
+          const localProducts = Array.isArray(localState && localState.products) ? localState.products : [];
+          const remoteCustomers = Array.isArray(remoteNormalized.customers) ? remoteNormalized.customers : [];
+          const localCustomers = Array.isArray(localState && localState.customers) ? localState.customers : [];
+          const remoteOrders = Array.isArray(remoteNormalized.orders) ? remoteNormalized.orders : [];
+          const localOrders = Array.isArray(localState && localState.orders) ? localState.orders : [];
+
+          const hasDifferentCatalog =
+            remoteProducts.length !== localProducts.length ||
+            remoteCustomers.length !== localCustomers.length ||
+            remoteOrders.length !== localOrders.length ||
+            JSON.stringify(remoteProducts.map((p) => p.id)) !== JSON.stringify(localProducts.map((p) => p.id));
+
+          if (forceApply || !localState || remoteTime >= localTime || hasDifferentCatalog) {
+            const serializedRemote = JSON.stringify(remoteNormalized);
+            try { localStorage.setItem(SHARED_DATA_KEY, serializedRemote); } catch (_) {}
+            if (STORAGE_KEY) {
+              try { localStorage.setItem(STORAGE_KEY, serializedRemote); } catch (_) {}
+            }
+            if (!state || serializedRemote !== JSON.stringify(state)) {
               state = remoteNormalized;
               changed = true;
             }
