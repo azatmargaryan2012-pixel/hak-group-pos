@@ -4774,72 +4774,81 @@
 
 
   function applyAdminAndLogoutLayoutV6() {
-    const styleId = "v6-admin-logout-pretty-style";
+    const styleId = "v6-admin-logout-clean-style";
     if (!document.getElementById(styleId)) {
       const st = document.createElement("style");
       st.id = styleId;
       st.textContent = `
+        .sidebar-foot {
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+          padding: 12px !important;
+          overflow: visible !important;
+        }
+        .sidebar-foot .profile-card,
+        .sidebar-foot > div:first-child {
+          min-width: 0;
+          max-width: 100%;
+        }
         .v6-sidebar-action-row {
           display: grid;
-          grid-template-columns: 1fr auto;
+          grid-template-columns: 1fr 1fr;
           gap: 8px;
-          margin-top: 10px;
-          padding-top: 10px;
-          border-top: 1px solid rgba(148, 163, 184, 0.14);
-          align-items: center;
+          width: 100%;
+          margin-top: 2px;
         }
         .v6-pretty-admin-btn {
           display: inline-flex;
           align-items: center;
           justify-content: center;
-          gap: 7px;
-          padding: 9px 12px;
-          border-radius: 12px;
-          border: 1px solid rgba(96, 165, 250, 0.34);
-          background: linear-gradient(135deg, rgba(59, 130, 246, 0.22), rgba(99, 102, 241, 0.18));
+          gap: 6px;
+          width: 100%;
+          min-width: 0;
+          padding: 9px 10px;
+          border-radius: 11px;
+          border: 1px solid rgba(96, 165, 250, 0.36);
+          background: linear-gradient(135deg, rgba(59, 130, 246, 0.24), rgba(99, 102, 241, 0.18));
           color: #e0f2fe;
-          font-size: 12.5px;
+          font-size: 12px;
           font-weight: 700;
           cursor: pointer;
-          transition: transform .15s ease, background .15s ease, border-color .15s ease, box-shadow .15s ease;
-          box-shadow: 0 6px 16px rgba(37, 99, 235, 0.18);
+          transition: transform .15s ease, background .15s ease, border-color .15s ease;
           white-space: nowrap;
         }
         .v6-pretty-admin-btn:hover {
           transform: translateY(-1px);
-          border-color: rgba(147, 197, 253, 0.55);
-          background: linear-gradient(135deg, rgba(59, 130, 246, 0.34), rgba(99, 102, 241, 0.28));
-          box-shadow: 0 10px 22px rgba(59, 130, 246, 0.28);
+          border-color: rgba(147, 197, 253, 0.58);
+          background: linear-gradient(135deg, rgba(59, 130, 246, 0.35), rgba(99, 102, 241, 0.28));
         }
         .v6-pretty-logout-btn {
           display: inline-flex;
           align-items: center;
           justify-content: center;
           gap: 6px;
-          padding: 9px 11px;
-          border-radius: 12px;
-          border: 1px solid rgba(248, 113, 113, 0.34);
-          background: linear-gradient(135deg, rgba(239, 68, 68, 0.18), rgba(127, 29, 29, 0.24));
+          width: 100%;
+          min-width: 0;
+          padding: 9px 10px;
+          border-radius: 11px;
+          border: 1px solid rgba(248, 113, 113, 0.36);
+          background: linear-gradient(135deg, rgba(239, 68, 68, 0.20), rgba(127, 29, 29, 0.28));
           color: #fecaca;
-          font-size: 12.5px;
+          font-size: 12px;
           font-weight: 700;
           cursor: pointer;
-          transition: transform .15s ease, background .15s ease, border-color .15s ease, box-shadow .15s ease;
-          box-shadow: 0 6px 16px rgba(185, 28, 28, 0.16);
+          transition: transform .15s ease, background .15s ease, border-color .15s ease;
           white-space: nowrap;
         }
         .v6-pretty-logout-btn:hover {
           transform: translateY(-1px);
-          border-color: rgba(252, 165, 165, 0.55);
-          background: linear-gradient(135deg, rgba(239, 68, 68, 0.30), rgba(153, 27, 27, 0.35));
-          box-shadow: 0 10px 22px rgba(220, 38, 28, 0.26);
+          border-color: rgba(252, 165, 165, 0.58);
+          background: linear-gradient(135deg, rgba(239, 68, 68, 0.32), rgba(153, 27, 27, 0.38));
         }
       `;
       document.head.appendChild(st);
     }
 
     const sidebarFoot = document.querySelector(".sidebar-foot");
-    const topbarActions = document.querySelector(".topbar-actions");
     const isSignedIn = Boolean(typeof signedInAdmin !== "undefined" && signedInAdmin);
 
     if (sidebarFoot) {
@@ -4886,7 +4895,6 @@
       logoutBtn.className = "v6-pretty-logout-btn";
       logoutBtn.innerHTML = "<span>↪</span><span>Դուրս գալ</span>";
 
-      // Hide old duplicate/unstyleable bottom buttons if any
       sidebarFoot.querySelectorAll("button, a").forEach((el) => {
         if (el.closest(".v6-sidebar-action-row")) return;
         const txt = (el.textContent || "").trim();
@@ -4894,14 +4902,6 @@
           el.style.display = "none";
         }
       });
-    }
-
-    // Keep topbar logout clean if present
-    if (topbarActions) {
-      const topLogout = topbarActions.querySelector("#logout-admin");
-      if (topLogout) {
-        topLogout.style.display = isSignedIn ? "" : "none";
-      }
     }
   }
 
