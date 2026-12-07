@@ -3661,7 +3661,7 @@
       ? accs.map((a) => `
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border:1px solid rgba(148,163,184,0.18);background:rgba(15,23,42,0.55);border-radius:14px;margin-bottom:10px;">
             <div>
-              <strong>${a.name || a.id}</strong>
+              <div style="display:flex;align-items:center;gap:10px;"><span style="width:32px;height:32px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;font-weight:700;background:rgba(59,130,246,0.18);color:#93c5fd;">${String(a.name || a.id || "Ա").trim().charAt(0).toUpperCase()}</span><strong>${a.name || a.id}</strong></div>
               <div style="font-size:12px;opacity:0.75;">${a.role === "master" ? "Մայր ադմին" : "Փոքր ադմին"} · ID: ${a.id}</div>
             </div>
             ${isMaster && a.role !== "master" ? `<button type="button" class="button button-secondary small-button" data-delete-admin-v6="${a.id}">Ջնջել</button>` : ""}
