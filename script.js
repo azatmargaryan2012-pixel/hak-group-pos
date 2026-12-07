@@ -2941,7 +2941,10 @@
   }
   function resetData() {
     if (!requireMasterAdmin("Տվյալները զրոյացնելը")) return;
+    const nowIso = new Date().toISOString();
     const fresh = emptyState();
+    fresh.version = 1;
+    fresh.updatedAt = nowIso;
     fresh.activities = [];
     fresh.stockMovements = [];
     fresh.orders = [];
@@ -2951,25 +2954,41 @@
     fresh.activeCustomerId = null;
 
     state = fresh;
+    const emptySerialized = JSON.stringify(fresh);
+
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      localStorage.setItem(STORAGE_KEY, emptySerialized);
+      const sharedKey = typeof SHARED_STATE_KEY_V6 !== "undefined" ? SHARED_STATE_KEY_V6 : "hak_group_pos_shared_state_v1";
+      localStorage.setItem(sharedKey, emptySerialized);
+      localStorage.setItem("hak_group_pos_last_reset_at", nowIso);
+
       const keysToRemove = [];
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
         if (!k) continue;
         if (
           k !== STORAGE_KEY &&
+          k !== sharedKey &&
           k !== ACCOUNTS_KEY &&
-          (k.includes("hak") || k.includes("pos") || k.includes("shared") || k.includes("state") || k.includes("draft"))
+          k !== "hak_group_pos_last_reset_at" &&
+          (k.includes("hak") || k.includes("pos") || k.includes("shared") || k.includes("state") || k.includes("draft") || k.includes("order") || k.includes("customer"))
         ) {
           keysToRemove.push(k);
         }
       }
       keysToRemove.forEach((k) => localStorage.removeItem(k));
       sessionStorage.clear();
+      sessionStorage.setItem("hak_group_pos_just_reset", nowIso);
     } catch (e) {
       console.error("Reset storage cleanup error:", e);
     }
+
+    try {
+      if (typeof scheduleSheetsSync === "function") scheduleSheetsSync();
+      if (typeof syncAccountsAndStateNowV6 === "function") {
+        syncAccountsAndStateNowV6();
+      }
+    } catch (_) {}
 
     closeModal();
     ui.view = "pos";
@@ -2980,7 +2999,7 @@
     if ($("quick-client-search")) $("quick-client-search").value = "";
     if ($("product-search")) $("product-search").value = "";
     renderAll();
-    toast("Բոլոր տվյալները (հաճախորդներ, վաճառքներ, ապրանքներ և պատմությունը) ամբողջությամբ ջնջված են։");
+    toast("Բոլոր տվյալները (հաճախորդներ, վաճառքներ, ապրանքներ և պատմությունը) ջնջված են։");
   }
 
   function downloadBlob(content, filename, type) {
@@ -4027,7 +4046,13 @@
           }
         }
 
-        if (data.state && typeof data.state === "object") {
+        const lastResetAt = localStorage.getItem("hak_group_pos_last_reset_at") || sessionStorage.getItem("hak_group_pos_just_reset");
+      const remoteUpdatedAt = data.state && data.state.updatedAt ? Date.parse(data.state.updatedAt) : 0;
+      const resetTs = lastResetAt ? Date.parse(lastResetAt) : 0;
+      if (resetTs && (!remoteUpdatedAt || remoteUpdatedAt <= resetTs)) {
+        return changed;
+      }
+      if (data.state && typeof data.state === "object") {
           const remoteNormalized = normalizeState(data.state);
           remoteNormalized.updatedAt = data.state.updatedAt || data.updatedAt || new Date().toISOString();
 
