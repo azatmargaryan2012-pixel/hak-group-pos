@@ -4334,6 +4334,14 @@
         }
       }
 
+      const lastResetAt = localStorage.getItem("hak_group_pos_last_reset_at") || sessionStorage.getItem("hak_group_pos_just_reset") || (typeof state !== "undefined" && state && state.lastResetAt) || "";
+      const resetTs = lastResetAt ? Date.parse(lastResetAt) : 0;
+      const remoteUpdatedAt = (data.state && (data.state.updatedAt || data.state.lastResetAt)) || data.updatedAt || "";
+      const remoteTs = remoteUpdatedAt ? Date.parse(remoteUpdatedAt) : 0;
+      if (resetTs && (!remoteTs || remoteTs <= resetTs)) {
+        enforceSingleMasterAdminUI();
+        return changed;
+      }
       if (data.state && typeof data.state === "object") {
         const norm = typeof normalizeState === "function" ? normalizeState(data.state) : data.state;
         norm.updatedAt = data.state.updatedAt || data.updatedAt || new Date().toISOString();
