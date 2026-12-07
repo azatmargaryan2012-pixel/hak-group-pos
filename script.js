@@ -2672,7 +2672,7 @@
 
         <div class="waybill-meta-grid">
           <div class="waybill-meta-left">
-            <div class="waybill-meta-row"><span>Մատակարար</span><strong>ՀԱԿ ԳՐՈՒՊ</strong></div>
+            <div class="waybill-meta-row"><span>Մատակարար</span><strong>HAKK GROUP</strong></div>
             <div class="waybill-meta-row"><span>Գնորդ</span><strong>${esc(o.customerName || c?.name || "Հաճախորդ")}</strong></div>
             <div class="waybill-meta-row"><span>Պահեստ</span><strong>Հիմնական պահեստ</strong></div>
           </div>
