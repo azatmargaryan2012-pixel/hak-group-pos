@@ -3827,4 +3827,38 @@
     }
   });
 
+
+  // FORCE_SYNC_EVERY_CHANGE_V4
+  function triggerImmediateCloudPush() {
+    if (!state || typeof state !== "object") return;
+    state.updatedAt = new Date().toISOString();
+    try { localStorage.setItem(SHARED_DATA_KEY, JSON.stringify(state)); } catch (_) {}
+    if (STORAGE_KEY) {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
+    }
+    if (typeof syncDirty !== "undefined") {
+      syncDirty = true;
+    }
+    if (typeof syncToSheets === "function") {
+      Promise.resolve(syncToSheets()).catch(() => {});
+    }
+  }
+
+  document.addEventListener("click", (e) => {
+    const btn = e.target && e.target.closest ? e.target.closest("button, [role=button]") : null;
+    if (!btn) return;
+    const label = (btn.textContent || "").trim();
+    if (/Պահպանել|Ավելացնել|Ձևակերպել|Հաստատել|Ջնջել/i.test(label)) {
+      setTimeout(() => {
+        triggerImmediateCloudPush();
+      }, 450);
+    }
+  }, true);
+
+  document.addEventListener("submit", () => {
+    setTimeout(() => {
+      triggerImmediateCloudPush();
+    }, 450);
+  }, true);
+
 })();
