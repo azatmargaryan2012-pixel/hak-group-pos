@@ -4837,3 +4837,36 @@ body.has-persistent-total .main-content {
     box-shadow: none !important;
   }
 }
+
+
+/* WAYBILL_PRINT_OVERRIDE_V3 */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 10mm;
+  }
+  body > *:not(.modal-backdrop):not(#invoice-paper) {
+    display: none !important;
+  }
+  .modal-backdrop > *:not(.modal-card) {
+    display: none !important;
+  }
+  .modal-card > *:not(.modal-body) {
+    display: none !important;
+  }
+  .modal-body > *:not(#invoice-paper) {
+    display: none !important;
+  }
+  #invoice-paper {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #111827 !important;
+  }
+}
