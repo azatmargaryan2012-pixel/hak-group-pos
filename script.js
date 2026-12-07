@@ -2941,21 +2941,46 @@
   }
   function resetData() {
     if (!requireMasterAdmin("Տվյալները զրոյացնելը")) return;
-    const ok = saveChanges(() => {
-      state = emptyState();
-    });
-    if (ok) {
-      closeModal();
-      ui.view = "pos";
-      ui.posStage = "choose";
-      ui.clientQuery = "";
-      ui.productQuery = "";
-      ui.category = "all";
-      $("quick-client-search").value = "";
-      $("product-search").value = "";
-      renderAll();
-      toast("Բոլոր տվյալները (հաճախորդներ, ապրանքներ և այլն) ջնջված են։");
+    const fresh = emptyState();
+    fresh.activities = [];
+    fresh.stockMovements = [];
+    fresh.orders = [];
+    fresh.customers = [];
+    fresh.products = [];
+    fresh.drafts = {};
+    fresh.activeCustomerId = null;
+
+    state = fresh;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      const keysToRemove = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!k) continue;
+        if (
+          k !== STORAGE_KEY &&
+          k !== ACCOUNTS_KEY &&
+          (k.includes("hak") || k.includes("pos") || k.includes("shared") || k.includes("state") || k.includes("draft"))
+        ) {
+          keysToRemove.push(k);
+        }
+      }
+      keysToRemove.forEach((k) => localStorage.removeItem(k));
+      sessionStorage.clear();
+    } catch (e) {
+      console.error("Reset storage cleanup error:", e);
     }
+
+    closeModal();
+    ui.view = "pos";
+    ui.posStage = "choose";
+    ui.clientQuery = "";
+    ui.productQuery = "";
+    ui.category = "all";
+    if ($("quick-client-search")) $("quick-client-search").value = "";
+    if ($("product-search")) $("product-search").value = "";
+    renderAll();
+    toast("Բոլոր տվյալները (հաճախորդներ, վաճառքներ, ապրանքներ և պատմությունը) ամբողջությամբ ջնջված են։");
   }
 
   function downloadBlob(content, filename, type) {
