@@ -4588,104 +4588,134 @@
   }
 
   function openManageAdminsModalV6() {
-    const root = document.getElementById("modal-root");
+    const root = typeof $ === "function" ? $("modal-root") : document.getElementById("modal-root");
     if (!root) return;
     const accs = typeof readLocalAccountsV6 === "function" ? readLocalAccountsV6() : [];
-    const curAdmin = typeof signedInAdmin !== "undefined" ? signedInAdmin : null;
-    const isMaster = Boolean(curAdmin && curAdmin.role === "master");
+    const isMaster = Boolean(typeof signedInAdmin !== "undefined" && signedInAdmin && signedInAdmin.role === "master");
+    const masterCount = accs.filter((x) => x && x.role === "master").length;
+    const subCount = accs.filter((x) => x && x.role !== "master").length;
+
+    const esc = (v) =>
+      String(v ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
 
     const rowsHtml = accs.length
-      ? accs.map((a) => `
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border:1px solid rgba(148,163,184,0.18);background:rgba(15,23,42,0.45);border-radius:12px;margin-bottom:10px;">
-            <div style="display:flex;align-items:center;gap:12px;min-width:0;">
-              <div style="width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:700;background:rgba(59,130,246,0.18);color:#93c5fd;flex-shrink:0;">
-                ${String(a.name || a.id || "Ա").trim().charAt(0).toUpperCase()}
+      ? accs.map((a) => {
+          const isRowMaster = a.role === "master";
+          const label = esc(a.name || a.id || "Ադմին");
+          const initial = esc(String(a.name || a.id || "Ա").trim().charAt(0).toUpperCase());
+          return `
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 15px;border-radius:15px;border:1px solid ${isRowMaster ? "rgba(251,191,36,0.32)" : "rgba(148,163,184,0.18)"};background:${isRowMaster ? "linear-gradient(135deg,rgba(245,158,11,0.12),rgba(15,23,42,0.78))" : "rgba(15,23,42,0.58)"};margin-bottom:10px;box-shadow:0 8px 24px rgba(0,0,0,0.22);">
+              <div style="display:flex;align-items:center;gap:13px;min-width:0;">
+                <div style="width:42px;height:42px;border-radius:13px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;flex-shrink:0;${isRowMaster ? "background:linear-gradient(135deg,rgba(251,191,36,0.3),rgba(217,119,6,0.2));color:#fde68a;border:1px solid rgba(251,191,36,0.4);" : "background:linear-gradient(135deg,rgba(56,189,248,0.25),rgba(99,102,241,0.22));color:#bae6fd;border:1px solid rgba(125,211,252,0.32);"}">
+                  ${initial}
+                </div>
+                <div style="min-width:0;">
+                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <strong style="font-size:14.5px;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${label}</strong>
+                    <span style="font-size:11px;font-weight:700;padding:2px 9px;border-radius:999px;${isRowMaster ? "background:rgba(251,191,36,0.18);color:#fcd34d;border:1px solid rgba(251,191,36,0.32);" : "background:rgba(34,197,94,0.15);color:#86efac;border:1px solid rgba(34,197,94,0.28);"}">
+                      ${isRowMaster ? "★ Մայր ադմին" : "● Փոքր ադմին"}
+                    </span>
+                  </div>
+                  <div style="font-size:12px;color:#94a3b8;margin-top:3px;">${isRowMaster ? "Համակարգի լիարժեք կառավարում" : "Աշխատանքային POS հաշիվ"} · ID: ${esc(a.id)}</div>
+                </div>
               </div>
-              <div style="min-width:0;">
-                <div style="font-weight:600;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${a.name || a.id}</div>
-                <div style="font-size:12px;color:#94a3b8;margin-top:2px;">${a.role === "master" ? "Մայր ադմին · Լիարժեք հասանելիություն" : "Փոքր ադմին · Աշխատանքային հաշիվ"}</div>
-              </div>
+              ${isMaster && !isRowMaster ? `<button type="button" class="button button-secondary small-button" data-delete-admin-v6="${esc(a.id)}" style="border-radius:11px;padding:7px 12px;border-color:rgba(248,113,113,0.42);color:#fca5a5;background:rgba(127,29,29,0.28);font-weight:600;flex-shrink:0;">Ջնջել</button>` : ""}
             </div>
-            ${isMaster && a.role !== "master"
-              ? `<button type="button" class="button button-secondary small-button" data-del-admin-v6="${a.id}" style="border-color:rgba(248,113,113,0.35);color:#fca5a5;">Ջնջել</button>`
-              : `<span style="font-size:11px;padding:4px 9px;border-radius:999px;background:rgba(148,163,184,0.12);color:#cbd5e1;">${a.role === "master" ? "Հիմնական" : "Ակտիվ"}</span>`}
-          </div>
-        `).join("")
-      : `<div style="padding:16px;border-radius:12px;background:rgba(15,23,42,0.35);color:#94a3b8;text-align:center;">Ադմինների հաշիվներ դեռ չեն գրանցվել։</div>`;
+          `;
+        }).join("")
+      : `<div style="padding:18px;border-radius:14px;border:1px dashed rgba(148,163,184,0.25);background:rgba(15,23,42,0.45);color:#94a3b8;text-align:center;">Ադմինների հաշիվներ չեն գտնվել։</div>`;
 
     root.innerHTML = `
-      <div class="modal-backdrop" data-close-admins-v6="1" style="backdrop-filter:blur(6px);">
-        <div class="modal-card" onclick="event.stopPropagation()" style="max-width:560px;width:100%;border-radius:18px;border:1px solid rgba(148,163,184,0.2);box-shadow:0 24px 60px rgba(0,0,0,0.45);overflow:hidden;">
-          <div class="modal-header" style="padding:18px 22px;border-bottom:1px solid rgba(148,163,184,0.14);display:flex;align-items:center;justify-content:space-between;gap:12px;">
-            <div>
-              <h3 style="margin:0;font-size:18px;">Ադմինների կառավարման վահանակ</h3>
-              <div style="font-size:12px;opacity:0.75;margin-top:3px;">Հաշիվների կառավարում, մուտքի իրավունքներ և համակարգի ռեստարտ</div>
+      <div class="modal-backdrop" data-close-modal="1" style="backdrop-filter:blur(10px);background:rgba(2,6,23,0.72);padding:16px;">
+        <div class="modal-card" onclick="event.stopPropagation()" style="max-width:580px;width:100%;border-radius:22px;border:1px solid rgba(148,163,184,0.24);background:linear-gradient(180deg,rgba(15,23,42,0.98) 0%,rgba(9,13,26,0.99) 100%);box-shadow:0 30px 80px rgba(0,0,0,0.65),0 0 0 1px rgba(255,255,255,0.05) inset;overflow:hidden;color:#f8fafc;">
+          <div class="modal-header" style="padding:19px 22px;border-bottom:1px solid rgba(148,163,184,0.15);background:radial-gradient(circle at top right,rgba(59,130,246,0.20),transparent 62%);display:flex;align-items:center;justify-content:space-between;gap:12px;">
+            <div style="display:flex;align-items:center;gap:12px;">
+              <div style="width:42px;height:42px;border-radius:13px;display:flex;align-items:center;justify-content:center;font-size:19px;background:linear-gradient(135deg,rgba(59,130,246,0.28),rgba(99,102,241,0.24));border:1px solid rgba(129,140,248,0.36);box-shadow:0 8px 20px rgba(59,130,246,0.22);">🛡️</div>
+              <div>
+                <h3 style="margin:0;font-size:18px;font-weight:700;color:#f8fafc;">Ադմինների կառավարման վահանակ</h3>
+                <div style="font-size:12px;color:#94a3b8;margin-top:2px;">Հաշիվների կառավարում և մուտքի իրավունքներ</div>
+              </div>
             </div>
-            <button type="button" class="icon-button" data-close-admins-v6="1" aria-label="Փակել" style="border-radius:10px;">✕</button>
+            <button type="button" class="icon-button" data-close-modal="1" aria-label="Փակել" style="width:36px;height:36px;border-radius:11px;background:rgba(148,163,184,0.12);border:1px solid rgba(148,163,184,0.2);color:#e2e8f0;">✕</button>
           </div>
-          <div class="modal-body" style="padding:20px 22px;display:grid;gap:18px;max-height:78vh;overflow-y:auto;">
-            <div>
-              <div style="font-size:12px;font-weight:700;letter-spacing:0.05em;text-transform:uppercase;opacity:0.7;margin-bottom:10px;">Ակտիվ ադմիններ (${accs.length})</div>
-              <div>${rowsHtml}</div>
+
+          <div class="modal-body" style="padding:20px 22px;display:grid;gap:16px;max-height:78vh;overflow-y:auto;">
+            <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;">
+              <div style="padding:11px 13px;border-radius:13px;background:rgba(30,41,59,0.5);border:1px solid rgba(148,163,184,0.15);">
+                <div style="font-size:11px;color:#94a3b8;">Ընդամենը</div>
+                <div style="font-size:16px;font-weight:700;color:#93c5fd;margin-top:2px;">${accs.length}</div>
+              </div>
+              <div style="padding:11px 13px;border-radius:13px;background:rgba(30,41,59,0.5);border:1px solid rgba(148,163,184,0.15);">
+                <div style="font-size:11px;color:#94a3b8;">Մայր ադմին</div>
+                <div style="font-size:16px;font-weight:700;color:#fde68a;margin-top:2px;">${masterCount}</div>
+              </div>
+              <div style="padding:11px 13px;border-radius:13px;background:rgba(30,41,59,0.5);border:1px solid rgba(148,163,184,0.15);">
+                <div style="font-size:11px;color:#94a3b8;">Փոքր ադմին</div>
+                <div style="font-size:16px;font-weight:700;color:#86efac;margin-top:2px;">${subCount}</div>
+              </div>
             </div>
+
+            <div>${rowsHtml}</div>
 
             ${isMaster ? `
-              <form id="v6-add-subadmin-form" style="display:grid;gap:12px;padding:16px;border-radius:14px;border:1px solid rgba(148,163,184,0.16);background:rgba(30,41,59,0.45);">
-                <div style="font-weight:600;font-size:14px;">+ Ավելացնել նոր Փոքր ադմին</div>
-                <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
-                  <input id="v6-subadmin-name" type="text" class="field-input" placeholder="Անունը / Ազգանունը" required>
-                  <input id="v6-subadmin-pin" type="password" class="field-input" placeholder="PIN կոդ (մին. 4 նիշ)" minlength="4" required>
+              <form id="v6-add-subadmin-form" style="display:grid;gap:11px;padding:16px;border-radius:16px;border:1px solid rgba(96,165,250,0.24);background:linear-gradient(145deg,rgba(30,41,59,0.65),rgba(15,23,42,0.78));">
+                <strong style="font-size:14px;color:#f1f5f9;">+ Ավելացնել նոր Փոքր ադմին</strong>
+                <input id="v6-subadmin-name" type="text" class="field-input" placeholder="Ադմինի անունը" required style="border-radius:11px;padding:10px 12px;background:rgba(2,6,23,0.55);border:1px solid rgba(148,163,184,0.25);color:#f8fafc;">
+                <div style="position:relative;display:flex;align-items:center;">
+                  <input id="v6-subadmin-pin" type="password" class="field-input" placeholder="PIN կոդ (առնվազն 4 նիշ)" minlength="4" required style="width:100%;border-radius:11px;padding:10px 38px 10px 12px;background:rgba(2,6,23,0.55);border:1px solid rgba(148,163,184,0.25);color:#f8fafc;">
+                  <button type="button" id="v6-pin-eye-btn" title="Ցույց տալ / Թաքցնել PIN-ը" style="position:absolute;right:8px;background:none;border:none;color:#94a3b8;cursor:pointer;font-size:13px;padding:4px;">👁</button>
                 </div>
-                <button type="submit" class="button button-primary" style="justify-self:start;">Ստեղծել Փոքր ադմին</button>
+                <button type="submit" class="button button-primary" style="border-radius:11px;padding:10px 16px;font-weight:600;box-shadow:0 8px 20px rgba(59,130,246,0.28);">Ստեղծել Փոքր ադմին</button>
               </form>
-
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;padding:16px;border-radius:14px;border:1px solid rgba(248,113,113,0.32);background:rgba(127,29,29,0.18);">
-                <div>
-                  <div style="font-weight:700;color:#fca5a5;font-size:14px;">Լիարժեք ռեստարտ (Full Site Restart)</div>
-                  <div style="font-size:12px;opacity:0.82;margin-top:3px;">Ջնջում է տեղական և ամպային բոլոր տվյալները (ապրանքներ, հաճախորդներ, պատվերներ, հաշիվներ) և սկսում մաքուր վիճակից։</div>
-                </div>
-                <button type="button" id="v6-panel-full-restart-btn" class="button button-secondary small-button" style="border-color:rgba(248,113,113,0.5);color:#fecaca;background:rgba(220,38,38,0.22);white-space:nowrap;">Կատարել ռեստարտ</button>
-              </div>
-            ` : `
-              <div style="padding:14px;border-radius:12px;border:1px solid rgba(148,163,184,0.16);background:rgba(30,41,59,0.35);font-size:13px;opacity:0.85;">
-                Դուք մուտք եք գործել որպես <strong>Փոքր ադմին</strong>։ Նոր ադմիններ ստեղծելու, ջնջելու և համակարգի լիարժեք ռեստարտ կատարելու հնարավորությունը հասանելի է միայն Մայր ադմինին։
-              </div>
-            `}
+            ` : `<p style="font-size:13px;color:#cbd5e1;opacity:0.88;padding:12px 14px;border-radius:12px;background:rgba(30,41,59,0.45);border:1px solid rgba(148,163,184,0.16);">Փոքր ադմինը կարող է միայն դիտել ցանկը։ Նոր ադմին ավելացնելու կամ ջնջելու իրավունք ունի միայն Մայր ադմինը։</p>`}
           </div>
         </div>
       </div>
     `;
     root.classList.add("open");
 
-    root.querySelectorAll("[data-close-admins-v6]").forEach((el) => {
+    root.querySelectorAll("[data-close-modal]").forEach((el) => {
       el.addEventListener("click", () => {
         root.classList.remove("open");
         root.innerHTML = "";
       });
     });
 
-    root.querySelectorAll("[data-del-admin-v6]").forEach((btn) => {
+    root.querySelectorAll("[data-delete-admin-v6]").forEach((btn) => {
       btn.addEventListener("click", () => {
         if (!isMaster) return;
-        const targetId = btn.getAttribute("data-del-admin-v6");
+        const targetId = btn.getAttribute("data-delete-admin-v6");
         const nextList = accs.filter((x) => x.id !== targetId);
         if (typeof writeLocalAccountsV6 === "function") writeLocalAccountsV6(nextList);
         if (typeof ACCOUNTS_KEY !== "undefined") {
           try { localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(nextList)); } catch (_) {}
         }
+        if (typeof syncAdminsMetaToState === "function") syncAdminsMetaToState();
         if (typeof syncAccountsAndStateNowV6 === "function") syncAccountsAndStateNowV6();
         openManageAdminsModalV6();
       });
     });
 
+    const eyeBtn = root.querySelector("#v6-pin-eye-btn");
+    const pinEl = root.querySelector("#v6-subadmin-pin");
+    if (eyeBtn && pinEl) {
+      eyeBtn.addEventListener("click", () => {
+        pinEl.type = pinEl.type === "password" ? "text" : "password";
+      });
+    }
+
     const form = root.querySelector("#v6-add-subadmin-form");
     if (form && isMaster) {
       form.addEventListener("submit", async (e) => {
         e.preventDefault();
-        const nameEl = root.querySelector("#v6-subadmin-name");
-        const pinEl = root.querySelector("#v6-subadmin-pin");
-        const name = (nameEl && nameEl.value || "").trim();
-        const pin = (pinEl && pinEl.value || "").trim();
+        const nameInput = root.querySelector("#v6-subadmin-name");
+        const pinInput = root.querySelector("#v6-subadmin-pin");
+        const name = (nameInput && nameInput.value || "").trim();
+        const pin = (pinInput && pinInput.value || "").trim();
         if (!name || pin.length < 4) return;
         const salt = typeof randomSalt === "function" ? randomSalt() : String(Date.now());
         const hash = typeof secureHash === "function" ? await secureHash(pin, salt) : pin;
@@ -4703,31 +4733,9 @@
         if (typeof ACCOUNTS_KEY !== "undefined") {
           try { localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(nextList)); } catch (_) {}
         }
+        if (typeof syncAdminsMetaToState === "function") syncAdminsMetaToState();
         if (typeof syncAccountsAndStateNowV6 === "function") await syncAccountsAndStateNowV6();
         openManageAdminsModalV6();
-      });
-    }
-
-    const restartBtn = root.querySelector("#v6-panel-full-restart-btn");
-    if (restartBtn && isMaster) {
-      restartBtn.addEventListener("click", async () => {
-        const ok = window.confirm("Ուշադրություն․ կատարվելու է համակարգի լիարժեք ռեստարտ և բոլոր տվյալների ջնջում։ Շարունակե՞լ։");
-        if (!ok) return;
-        restartBtn.disabled = true;
-        restartBtn.textContent = "Կատարվում է...";
-        try {
-          if (typeof runFullSiteRestart === "function") {
-            await runFullSiteRestart();
-          } else {
-            localStorage.clear();
-            sessionStorage.clear();
-            location.reload();
-          }
-        } catch (_) {
-          localStorage.clear();
-          sessionStorage.clear();
-          location.reload();
-        }
       });
     }
   }
