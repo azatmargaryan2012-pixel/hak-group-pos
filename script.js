@@ -4054,11 +4054,15 @@
           }
         }
 
-        const lastResetAt = localStorage.getItem("hak_group_pos_last_reset_at") || sessionStorage.getItem("hak_group_pos_just_reset");
-      const remoteUpdatedAt = data.state && data.state.updatedAt ? Date.parse(data.state.updatedAt) : 0;
+        const lastResetAt = localStorage.getItem("hak_group_pos_last_reset_at") || sessionStorage.getItem("hak_group_pos_just_reset") || "";
       const resetTs = lastResetAt ? Date.parse(lastResetAt) : 0;
-      if (resetTs && (!remoteUpdatedAt || remoteUpdatedAt <= resetTs)) {
-        return changed;
+      const remoteUpdatedAt = (data.state && (data.state.updatedAt || data.state.lastResetAt)) || data.updatedAt || "";
+      const remoteTs = remoteUpdatedAt ? Date.parse(remoteUpdatedAt) : 0;
+      if (resetTs && (!remoteTs || remoteTs <= resetTs)) {
+        if (typeof syncAccountsAndStateNowV6 === "function") {
+          try { await syncAccountsAndStateNowV6(); } catch (_) {}
+        }
+        return { ok: true, changed };
       }
       if (data.state && typeof data.state === "object") {
           const remoteNormalized = normalizeState(data.state);
