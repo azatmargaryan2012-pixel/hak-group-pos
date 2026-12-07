@@ -4383,4 +4383,120 @@
     }
   }, true);
 
+
+  function openManageAdminsModalV6() {
+    const root = document.getElementById("modal-root");
+    if (!root) return;
+    const accs = typeof readLocalAccountsV6 === "function" ? readLocalAccountsV6() : [];
+    const curAdmin = typeof signedInAdmin !== "undefined" ? signedInAdmin : null;
+    const isMaster = Boolean(curAdmin && curAdmin.role === "master");
+
+    const rowsHtml = accs.length
+      ? accs.map((a) => `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid rgba(255,255,255,0.12);border-radius:10px;margin-bottom:8px;">
+            <div>
+              <strong>${a.name || a.id}</strong>
+              <div style="font-size:12px;opacity:0.75;">${a.role === "master" ? "Մայր ադմին" : "Փոքր ադմին"} · ID: ${a.id}</div>
+            </div>
+            ${isMaster && a.role !== "master" ? `<button type="button" class="button button-secondary small-button" data-del-admin-v6="${a.id}">Ջնջել</button>` : ""}
+          </div>
+        `).join("")
+      : "<p>Ադմինների հաշիվներ չեն գտնվել։</p>";
+
+    root.innerHTML = `
+      <div class="modal-backdrop" data-close-admins-v6="1">
+        <div class="modal-card" onclick="event.stopPropagation()" style="max-width:520px;width:100%;">
+          <div class="modal-header">
+            <h3>Ադմինների կառավարման վահանակ</h3>
+            <button type="button" class="icon-button" data-close-admins-v6="1" aria-label="Փակել">✕</button>
+          </div>
+          <div class="modal-body">
+            <div style="margin-bottom:14px;">${rowsHtml}</div>
+            ${isMaster ? `
+              <form id="v6-add-subadmin-form" style="display:grid;gap:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.12);">
+                <strong>Ավելացնել նոր Փոքր ադմին</strong>
+                <input id="v6-subadmin-name" type="text" class="field-input" placeholder="Ադմինի անունը" required>
+                <input id="v6-subadmin-pin" type="password" class="field-input" placeholder="PIN կոդ (առնվազն 4 նիշ)" minlength="4" required>
+                <button type="submit" class="button button-primary">Ստեղծել Փոքր ադմին</button>
+              </form>
+            ` : `<p style="font-size:13px;opacity:0.8;">Փոքր ադմինը կարող է միայն դիտել ցանկը։ Նոր ադմին ավելացնելու կամ ջնջելու իրավունք ունի միայն Մայր ադմինը։</p>`}
+          </div>
+        </div>
+      </div>
+    `;
+    root.classList.add("open");
+
+    root.querySelectorAll("[data-close-admins-v6]").forEach((el) => {
+      el.addEventListener("click", () => {
+        root.classList.remove("open");
+        root.innerHTML = "";
+      });
+    });
+
+    root.querySelectorAll("[data-del-admin-v6]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (!isMaster) return;
+        const targetId = btn.getAttribute("data-del-admin-v6");
+        const nextList = accs.filter((x) => x.id !== targetId);
+        if (typeof writeLocalAccountsV6 === "function") writeLocalAccountsV6(nextList);
+        if (typeof ACCOUNTS_KEY !== "undefined") {
+          try { localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(nextList)); } catch (_) {}
+        }
+        if (typeof syncAccountsAndStateNowV6 === "function") syncAccountsAndStateNowV6();
+        openManageAdminsModalV6();
+      });
+    });
+
+    const form = root.querySelector("#v6-add-subadmin-form");
+    if (form && isMaster) {
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const nameEl = root.querySelector("#v6-subadmin-name");
+        const pinEl = root.querySelector("#v6-subadmin-pin");
+        const name = (nameEl && nameEl.value || "").trim();
+        const pin = (pinEl && pinEl.value || "").trim();
+        if (!name || pin.length < 4) return;
+        const salt = typeof randomSalt === "function" ? randomSalt() : String(Date.now());
+        const hash = typeof secureHash === "function" ? await secureHash(pin, salt) : pin;
+        const newAcct = {
+          id: "admin_" + Date.now().toString(36),
+          name,
+          role: "sub",
+          salt,
+          hash,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString()
+        };
+        const nextList = [...accs, newAcct];
+        if (typeof writeLocalAccountsV6 === "function") writeLocalAccountsV6(nextList);
+        if (typeof ACCOUNTS_KEY !== "undefined") {
+          try { localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(nextList)); } catch (_) {}
+        }
+        if (typeof syncAccountsAndStateNowV6 === "function") await syncAccountsAndStateNowV6();
+        openManageAdminsModalV6();
+      });
+    }
+  }
+
+  function ensureManageAdminsButtonV6() {
+    const foot = document.querySelector(".sidebar-foot");
+    if (!foot || !foot.parentElement) return;
+    let btn = document.getElementById("v6-manage-admins-btn");
+    if (!btn) {
+      btn = document.createElement("button");
+      btn.id = "v6-manage-admins-btn";
+      btn.type = "button";
+      btn.className = "nav-item";
+      btn.style.margin = "0 12px 8px";
+      btn.innerHTML = `<span>👥</span><span>Ադմինների վահանակ</span>`;
+      btn.addEventListener("click", openManageAdminsModalV6);
+      foot.parentElement.insertBefore(btn, foot);
+    }
+    btn.style.display = "";
+  }
+
+  setInterval(() => {
+    ensureManageAdminsButtonV6();
+  }, 500);
+
 })();
