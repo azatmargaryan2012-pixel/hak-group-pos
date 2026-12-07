@@ -2584,25 +2584,147 @@
     }
   }
 
+  function formatAmd(val) {
+    const n = Math.round(Number(val) || 0);
+    return n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, "'");
+  }
+
+  function armenianNumberWords(num) {
+    const n = Math.floor(Math.abs(Number(num) || 0));
+    if (n === 0) return "զրո";
+    const ones = ["", "մեկ", "երկու", "երեք", "չորս", "հինգ", "վեց", "յոթ", "ութ", "ինը"];
+    const tens = ["", "տաս", "քսան", "երեսուն", "քառասուն", "հիսուն", "վաթսուն", "յոթանասուն", "ութսուն", "իննսուն"];
+    const hundreds = ["", "հարյուր", "երկու հարյուր", "երեք հարյուր", "չորս հարյուր", "հինգ հարյուր", "վեց հարյուր", "յոթ հարյուր", "ութ հարյուր", "ինը հարյուր"];
+    const scales = [
+      { v: 1000000000, s: "միլիարդ" },
+      { v: 1000000, s: "միլիոն" },
+      { v: 1000, s: "հազար" }
+    ];
+    let rem = n;
+    const parts = [];
+    for (const sc of scales) {
+      if (rem >= sc.v) {
+        const q = Math.floor(rem / sc.v);
+        rem %= sc.v;
+        if (sc.v === 1000) {
+          const prefix = q === 1 ? "" : `${hundreds[Math.floor(q / 100)]} ${tens[Math.floor((q % 100) / 10)]} ${ones[q % 10]}`.replace(/\s+/g, " ").trim() + " ";
+          parts.push(`${prefix}հազար`.trim());
+        } else {
+          const chunk = `${hundreds[Math.floor(q / 100)]} ${tens[Math.floor((q % 100) / 10)]} ${ones[q % 10]}`.replace(/\s+/g, " ").trim();
+          parts.push(`${chunk} ${sc.s}`.trim());
+        }
+      }
+    }
+    if (rem > 0) {
+      parts.push(`${hundreds[Math.floor(rem / 100)]} ${tens[Math.floor((rem % 100) / 10)]} ${ones[rem % 10]}`.replace(/\s+/g, " ").trim());
+    }
+    return parts.join(" ").replace(/\s+/g, " ").trim();
+  }
+
   function openInvoice(id) {
     const o = state.orders.find((x) => x.id === id);
     if (!o) return toast("Պատվերը չի գտնվել։", "error");
     const c = clientBy(o.customerId);
-    const rows = o.items
-      .map(
-        (item, i) =>
-          `<tr><td>${i + 1}</td><td><strong>${esc(item.name)}</strong><div style="font-size:9px;color:#94a3b8;margin-top:4px">${esc(item.sku || "")} · ${item.deliveryStatus === "arrived" ? "Հասած" : "Ճանապարհին"}</div></td><td class="right">${num(item.qty)} ${esc(item.unit)}</td><td class="right">${money(item.unitPrice)}</td><td class="right">${money(item.qty * item.unitPrice)}</td></tr>`,
-      )
+    const items = Array.isArray(o.items) ? o.items : [];
+    const totalNum = Math.round(Number(o.total) || 0);
+    const words = armenianNumberWords(totalNum);
+    const operatorName = (signedInAdmin && signedInAdmin.name) || o.operatorName || "OprAdmin";
+    const dateStr = (() => {
+      try {
+        const d = new Date(o.createdAt || Date.now());
+        if (Number.isNaN(d.getTime())) return String(o.createdAt || "");
+        const dd = String(d.getDate()).padStart(2, "0");
+        const mm = String(d.getMonth() + 1).padStart(2, "0");
+        const yy = String(d.getFullYear()).slice(-2);
+        return `${dd}.${mm}.${yy}`;
+      } catch (_) {
+        return String(o.createdAt || "");
+      }
+    })();
+
+    const rows = items
+      .map((item, idx) => {
+        const qty = Number(item.qty) || 0;
+        const unitPrice = Number(item.unitPrice) || 0;
+        const lineSum = qty * unitPrice;
+        const code = item.code || item.id || String(10000 + idx + 1);
+        const sku = item.sku || "";
+        const unit = item.unit || "հատ";
+        return `<tr>
+          <td class="num-col">${esc(code)}</td>
+          <td class="sku-col">${esc(sku)}</td>
+          <td class="name-col">${esc(item.name || "")}</td>
+          <td class="qty-col">${esc(num(qty))}</td>
+          <td class="unit-col">${esc(unit)}</td>
+          <td class="price-col">${esc(formatAmd(unitPrice))}</td>
+          <td class="sum-col">${esc(formatAmd(lineSum))}</td>
+        </tr>`;
+      })
       .join("");
-    const body = `<div id="invoice-paper" class="invoice-paper"><div class="invoice-heading"><div><div class="invoice-mark">HAK <span>GROUP</span></div><div class="invoice-sub">Շինանյութերի վաճառքի փաստաթուղթ</div></div><div class="invoice-number"><strong>Վաճառքի կտրոն</strong><span>№ ${esc(o.id)}</span></div></div><div class="invoice-info"><div><small>Հաճախորդ</small><strong>${esc(o.customerName || c?.name || "Հաճախորդ")}</strong><span>${esc(o.customerPhone || c?.phone || "")}</span></div><div style="text-align:right"><small>Ամսաթիվ</small><strong>${dateFormat(o.createdAt)}</strong><span>${paymentState(o) === "paid" ? "Վճարված է" : orderDebt(o) > 0 ? `Պարտք՝ ${money(orderDebt(o))}` : "Մասնակի վճարված"}</span></div></div><table class="invoice-table"><thead><tr><th>№</th><th>Ապրանք</th><th class="right">Քանակ</th><th class="right">Գին</th><th class="right">Գումար</th></tr></thead><tbody>${rows}</tbody></table><div class="invoice-totals"><div><span>Ենթագումար</span><strong>${money(o.subtotal)}</strong></div><div><span>Զեղչ (${num(o.discountPct || 0)}%)</span><strong>− ${money(o.discountAmount || 0)}</strong></div><div class="invoice-grand"><span>Ընդհանուր</span><strong>${money(o.total)}</strong></div><div><span>Վճարման եղանակ</span><strong>${methodLabel(o.paymentMethod)}</strong></div><div><span>Վճարված է</span><strong>${money(paidAmount(o))}</strong></div><div class="invoice-debt"><span>Մնացած պարտք</span><strong>${money(orderDebt(o))}</strong></div></div>${(o.payments || []).length ? `<div class="modal-note">Հետագա մարումներ՝ ${(o.payments || []).map((p) => `${money(p.amount)} · ${methodLabel(p.paymentMethod)}`).join(" · ")}</div>` : ""}${o.note ? `<div class="modal-note">Պատվերի նշում՝ ${esc(o.note)}</div>` : ""}<div class="invoice-footer-note">Շնորհակալություն գնումների համար։<br>Սա ոչ ֆիսկալ, ցուցադրական վաճառքի կտրոն է։</div></div>`;
-    const footer = `<span class="footer-helper">Ոչ ֆիսկալ փաստաթուղթ</span>${cancelBtn}<button type="button" class="button button-primary" data-action="print-invoice">${icon("printer")} Տպել կտրոնը</button>`;
+
+    const body = `
+      <div id="invoice-paper" class="invoice-paper waybill-paper">
+        <div class="waybill-top">
+          <div class="waybill-title">Ելքի ապրանքագիր N ${esc(o.id)} առ ${esc(dateStr)}</div>
+          <div class="waybill-oper">Օպեր՝ ${esc(operatorName)}</div>
+        </div>
+        <div class="waybill-line-under-title">Բաց թողեց</div>
+
+        <div class="waybill-meta-grid">
+          <div class="waybill-meta-left">
+            <div class="waybill-meta-row"><span>Մատակարար</span><strong>ՀԱԿ ԳՐՈՒՊ</strong></div>
+            <div class="waybill-meta-row"><span>Գնորդ</span><strong>${esc(o.customerName || c?.name || "Հաճախորդ")}</strong></div>
+            <div class="waybill-meta-row"><span>Պահեստ</span><strong>Հիմնական պահեստ</strong></div>
+          </div>
+          <div class="waybill-meta-right">
+            <div class="waybill-project">Պրոեկտ</div>
+          </div>
+        </div>
+
+        <table class="waybill-table">
+          <thead>
+            <tr>
+              <th>Կոդ</th>
+              <th>Արտիկուլ</th>
+              <th>Ապրանք</th>
+              <th>Քանակը</th>
+              <th>Չափ.<br>միավոր</th>
+              <th>Գինը</th>
+              <th>Գումարը</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows}
+          </tbody>
+          <tfoot>
+            <tr class="waybill-total-row">
+              <td colspan="6" class="waybill-total-label">Ընդամենը՝</td>
+              <td class="waybill-total-val">${esc(formatAmd(totalNum))}</td>
+            </tr>
+          </tfoot>
+        </table>
+
+        <div class="waybill-thanks">Շնորհակալություն գնումների համար</div>
+        <div class="waybill-summary-words">
+          <div>Ընդամենը անվանումներ ${esc(String(items.length))}, ${esc(formatAmd(totalNum))} AMD գումարի</div>
+          <div>${esc(words)} AMD 00.</div>
+        </div>
+
+        <div class="waybill-sign-row">
+          <div class="waybill-sign-box"><span>Բաց թողեց</span><div class="waybill-sign-line"></div></div>
+          <div class="waybill-sign-box"><span>Ստացավ</span><div class="waybill-sign-line"></div></div>
+        </div>
+      </div>
+    `;
+
+    const footer = `<span class="footer-helper">Ելքի ապրանքագիր</span>${cancelBtn}<button type="button" class="button button-primary" data-action="print-invoice">${icon("printer")} Տպել կտրոնը</button>`;
     openModal({
       title: "Հաշիվ-ապրանքագիր / Կտրոն",
       subtitle: `Պատվեր ${o.id} · ${dateFormat(o.createdAt)}`,
       ico: "receipt",
       body,
       footer,
-      medium: true,
+      wide: true,
       printable: true,
     });
     ui.modalKind = "invoice";
