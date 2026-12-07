@@ -3659,7 +3659,7 @@
     const isMaster = Boolean(signedInAdmin && signedInAdmin.role === "master");
     const rowsHtml = accs.length
       ? accs.map((a) => `
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid rgba(255,255,255,0.1);border-radius:10px;margin-bottom:8px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border:1px solid rgba(148,163,184,0.18);background:rgba(15,23,42,0.55);border-radius:14px;margin-bottom:10px;">
             <div>
               <strong>${a.name || a.id}</strong>
               <div style="font-size:12px;opacity:0.75;">${a.role === "master" ? "Մայր ադմին" : "Փոքր ադմին"} · ID: ${a.id}</div>
@@ -3671,7 +3671,7 @@
 
     root.innerHTML = `
       <div class="modal-backdrop" data-close-modal="1">
-        <div class="modal-card" onclick="event.stopPropagation()" style="max-width:520px;width:100%;">
+        <div class="modal-card" onclick="event.stopPropagation()" style="max-width:560px;width:100%;border-radius:20px;border:1px solid rgba(148,163,184,0.22);box-shadow:0 24px 64px rgba(0,0,0,0.55);overflow:hidden;">
           <div class="modal-header">
             <h3>Ադմինների կառավարման վահանակ</h3>
             <button type="button" class="icon-button" data-close-modal="1" aria-label="Փակել">✕</button>
@@ -3683,7 +3683,7 @@
                 <strong>Ավելացնել նոր Փոքր ադմին</strong>
                 <input id="v6-subadmin-name" type="text" class="field-input" placeholder="Ադմինի անունը" required>
                 <input id="v6-subadmin-pin" type="password" class="field-input" placeholder="PIN կոդ (առնվազն 4 նիշ)" minlength="4" required>
-                <button type="submit" class="button button-primary">Ստեղծել Փոքր ադմին</button>
+                <button type="submit" class="button button-primary" style="border-radius:11px;padding:10px 16px;font-weight:600;">+ Ստեղծել Փոքր ադմին</button>
               </form>
             ` : `<p style="font-size:13px;opacity:0.8;">Փոքր ադմինը կարող է միայն դիտել ցանկը։ Նոր ադմին ավելացնելու կամ ջնջելու իրավունք ունի միայն Մայր ադմինը։</p>`}
           </div>
