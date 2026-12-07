@@ -4694,16 +4694,25 @@
     });
 
     root.querySelectorAll("[data-delete-admin-v6]").forEach((btn) => {
-      btn.addEventListener("click", () => {
+      btn.addEventListener("click", async () => {
         if (!isMaster) return;
         const targetId = btn.getAttribute("data-delete-admin-v6");
-        const nextList = accs.filter((x) => x.id !== targetId);
+        const currentList = typeof readLocalAccountsV6 === "function" ? readLocalAccountsV6() : accs;
+        const nextList = currentList.filter((x) => x && x.id !== targetId);
         if (typeof writeLocalAccountsV6 === "function") writeLocalAccountsV6(nextList);
         if (typeof ACCOUNTS_KEY !== "undefined") {
           try { localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(nextList)); } catch (_) {}
         }
+        if (typeof state !== "undefined" && state && Array.isArray(state.admins)) {
+          state.admins = nextList.slice();
+        }
         if (typeof syncAdminsMetaToState === "function") syncAdminsMetaToState();
-        if (typeof syncAccountsAndStateNowV6 === "function") syncAccountsAndStateNowV6();
+        if (typeof syncAccountsAndStateNowV6 === "function") {
+          try { await syncAccountsAndStateNowV6(); } catch (_) {}
+        }
+        if (typeof saveState === "function") {
+          try { saveState(); } catch (_) {}
+        }
         openManageAdminsModalV6();
       });
     });
