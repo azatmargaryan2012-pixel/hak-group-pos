@@ -3758,6 +3758,17 @@
       foot.parentElement.insertBefore(btn, foot);
     }
     btn.style.display = "";
+
+    const topActions = document.querySelector(".topbar-actions");
+    if (topActions && !document.getElementById("v6-manage-admins-topbar-btn")) {
+      const topBtn = document.createElement("button");
+      topBtn.id = "v6-manage-admins-topbar-btn";
+      topBtn.type = "button";
+      topBtn.className = "button button-secondary small-button";
+      topBtn.textContent = "Ադմիններ";
+      topBtn.addEventListener("click", openManageAdminsModalV6);
+      topActions.insertBefore(topBtn, topActions.firstChild);
+    }
   }
 
   function syncAdminsMetaToState() {
