@@ -2939,12 +2939,13 @@
     });
     ui.modalKind = "reset";
   }
-  function resetData() {
+  async function resetData() {
     if (!requireMasterAdmin("Տվյալները զրոյացնելը")) return;
     const nowIso = new Date().toISOString();
     const fresh = emptyState();
     fresh.version = 1;
     fresh.updatedAt = nowIso;
+    fresh.lastResetAt = nowIso;
     fresh.activities = [];
     fresh.stockMovements = [];
     fresh.orders = [];
@@ -2984,9 +2985,16 @@
     }
 
     try {
-      if (typeof scheduleSheetsSync === "function") scheduleSheetsSync();
+      if (typeof sheetsEnabled !== "undefined" && sheetsEnabled) {
+        const accId = (typeof signedInAdmin !== "undefined" && signedInAdmin && signedInAdmin.id) || "shared";
+        await fetch("/api/sheets/sync", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ adminId: accId, state: fresh, resetAt: nowIso })
+        }).catch(() => {});
+      }
       if (typeof syncAccountsAndStateNowV6 === "function") {
-        syncAccountsAndStateNowV6();
+        await syncAccountsAndStateNowV6();
       }
     } catch (_) {}
 
