@@ -3787,4 +3787,44 @@
     }
   }, 8000);
 
+
+  // DIRECT_SHARED_DB_SYNC_V3
+  function persistSharedSnapshotNow() {
+    if (!state || typeof state !== "object") return;
+    state.updatedAt = new Date().toISOString();
+    const serialized = JSON.stringify(state);
+    try { localStorage.setItem(SHARED_DATA_KEY, serialized); } catch (_) {}
+    if (STORAGE_KEY) {
+      try { localStorage.setItem(STORAGE_KEY, serialized); } catch (_) {}
+    }
+    if (typeof syncToSheets === "function") {
+      Promise.resolve(syncToSheets()).catch(() => {});
+    } else if (typeof scheduleSheetsSync === "function") {
+      scheduleSheetsSync();
+    }
+  }
+
+  // Wrap common state-saving & UI render entry points so changes always sync & render
+  const _origSave = typeof saveState === "function" ? saveState : null;
+  if (_origSave) {
+    saveState = function wrappedSaveState(...args) {
+      const res = _origSave.apply(this, args);
+      persistSharedSnapshotNow();
+      return res;
+    };
+  }
+
+  // Pull cloud state shortly after page load and whenever tab becomes visible
+  setTimeout(() => {
+    if (typeof pullFromCloud === "function") {
+      pullFromCloud({ forceApply: true });
+    }
+  }, 600);
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && typeof pullFromCloud === "function") {
+      pullFromCloud({ forceApply: true });
+    }
+  });
+
 })();
