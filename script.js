@@ -4637,7 +4637,7 @@
               <div style="width:42px;height:42px;border-radius:13px;display:flex;align-items:center;justify-content:center;font-size:19px;background:linear-gradient(135deg,rgba(59,130,246,0.28),rgba(99,102,241,0.24));border:1px solid rgba(129,140,248,0.36);box-shadow:0 8px 20px rgba(59,130,246,0.22);">🛡️</div>
               <div>
                 <h3 style="margin:0;font-size:18px;font-weight:700;color:#f8fafc;">Ադմինների կառավարման վահանակ</h3>
-                <div style="font-size:12px;color:#94a3b8;margin-top:2px;">Հաշիվների կառավարում և մուտքի իրավունքներ</div>
+                <div style="font-size:12px;color:#94a3b8;margin-top:2px;">Հաշիվների կառավարում, մուտքի իրավունքներ և ռեստարտ</div>
               </div>
             </div>
             <button type="button" class="icon-button" data-close-modal="1" aria-label="Փակել" style="width:36px;height:36px;border-radius:11px;background:rgba(148,163,184,0.12);border:1px solid rgba(148,163,184,0.2);color:#e2e8f0;">✕</button>
@@ -4671,7 +4671,15 @@
                 </div>
                 <button type="submit" class="button button-primary" style="border-radius:11px;padding:10px 16px;font-weight:600;box-shadow:0 8px 20px rgba(59,130,246,0.28);">Ստեղծել Փոքր ադմին</button>
               </form>
-            ` : `<p style="font-size:13px;color:#cbd5e1;opacity:0.88;padding:12px 14px;border-radius:12px;background:rgba(30,41,59,0.45);border:1px solid rgba(148,163,184,0.16);">Փոքր ադմինը կարող է միայն դիտել ցանկը։ Նոր ադմին ավելացնելու կամ ջնջելու իրավունք ունի միայն Մայր ադմինը։</p>`}
+
+              <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:15px 16px;border-radius:16px;border:1px solid rgba(248,113,113,0.34);background:linear-gradient(135deg,rgba(127,29,29,0.25),rgba(15,23,42,0.78));">
+                <div style="max-width:350px;">
+                  <div style="font-weight:700;color:#fca5a5;font-size:14px;">⚠️ Լիարժեք ռեստարտ</div>
+                  <div style="font-size:12px;color:#cbd5e1;opacity:0.86;margin-top:3px;line-height:1.4;">Մաքրում է տեղական և ամպային տվյալները և համակարգը սկսում մաքուր վիճակից։</div>
+                </div>
+                <button type="button" id="v6-panel-full-restart-btn" class="button button-secondary small-button" style="border-radius:11px;padding:9px 14px;border-color:rgba(248,113,113,0.5);color:#fecaca;background:rgba(153,27,27,0.35);font-weight:700;cursor:pointer;">Կատարել ռեստարտ</button>
+              </div>
+            ` : `<p style="font-size:13px;color:#cbd5e1;opacity:0.88;padding:12px 14px;border-radius:12px;background:rgba(30,41,59,0.45);border:1px solid rgba(148,163,184,0.16);">Փոքր ադմինը կարող է միայն դիտել ցանկը։ Նոր ադմին ավելացնելու, ջնջելու կամ ռեստարտի իրավունք ունի միայն Մայր ադմինը։</p>`}
           </div>
         </div>
       </div>
@@ -4738,7 +4746,32 @@
         openManageAdminsModalV6();
       });
     }
+
+    const restartBtn = root.querySelector("#v6-panel-full-restart-btn");
+    if (restartBtn && isMaster) {
+      restartBtn.addEventListener("click", async () => {
+        const ok = window.confirm("Ուշադրություն․ կատարվելու է համակարգի լիարժեք ռեստարտ և տվյալների մաքրում։ Շարունակե՞լ։");
+        if (!ok) return;
+        restartBtn.disabled = true;
+        restartBtn.textContent = "Կատարվում է...";
+        try {
+          if (typeof runFullSiteRestart === "function") {
+            await runFullSiteRestart();
+          } else {
+            localStorage.clear();
+            sessionStorage.clear();
+            location.reload();
+          }
+        } catch (_) {
+          localStorage.clear();
+          sessionStorage.clear();
+          location.reload();
+        }
+      });
+    }
   }
+
+
 
   function applyAdminAndLogoutLayoutV6() {
     const oldLogoutBtn = document.getElementById("logout-admin");
