@@ -3663,8 +3663,23 @@
     }));
   }
 
-  function runFullSiteRestart() {
+  async function runFullSiteRestart() {
     if (!requireMasterAdmin("Կայքի ռեստարտը")) return;
+    const nowIso = new Date().toISOString();
+    const fresh = emptyState();
+    fresh.version = 1;
+    fresh.updatedAt = nowIso;
+    fresh.lastResetAt = nowIso;
+    fresh.activities = [];
+    fresh.stockMovements = [];
+    fresh.orders = [];
+    fresh.customers = [];
+    fresh.products = [];
+    fresh.drafts = {};
+    fresh.activeCustomerId = null;
+
+    const emptySerialized = JSON.stringify(fresh);
+
     try {
       const keysToRemove = [];
       for (let i = 0; i < localStorage.length; i += 1) {
@@ -3673,213 +3688,55 @@
           key &&
           (key === ACCOUNTS_KEY ||
             key === "buildmart_pos_v1" ||
-            key.startsWith("buildmart_pos_data_v2_"))
+            key.startsWith("buildmart_pos_data_v2_") ||
+            key.includes("hak") ||
+            key.includes("pos") ||
+            key.includes("shared") ||
+            key.includes("state"))
         ) {
           keysToRemove.push(key);
         }
       }
       keysToRemove.forEach((k) => localStorage.removeItem(k));
+
+      if (typeof SHARED_DATA_KEY !== "undefined" && SHARED_DATA_KEY) {
+        localStorage.setItem(SHARED_DATA_KEY, emptySerialized);
+      }
+      localStorage.setItem("hak_group_pos_shared_state_v1", emptySerialized);
+      localStorage.setItem("hak_group_pos_last_reset_at", nowIso);
+
+      sessionStorage.clear();
+      sessionStorage.setItem("hak_group_pos_just_reset", nowIso);
     } catch (err) {
       console.warn("Restart cleanup warning:", err);
     }
 
-    state = emptyState();
+    state = fresh;
     ui.profileCustomerId = null;
     ui.posStage = "choose";
     ui.view = "pos";
     ui.pendingImport = null;
 
+    try {
+      if (typeof sheetsEnabled !== "undefined" && sheetsEnabled) {
+        await fetch("/api/sheets/sync", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            adminId: "shared",
+            accounts: [],
+            state: fresh,
+            resetAt: nowIso
+          })
+        }).catch(() => {});
+      }
+    } catch (_) {}
+
     closeModal();
     authScreen();
     toast(
       "Կայքի ռեստարտը կատարվեց։ Բոլոր հաճախորդները, ապրանքները և մյուս տվյալները ջնջված են։",
-      "info",
     );
-  }
-
-  function openSiteRestartConfirmModal() {
-    if (!requireMasterAdmin("Կայքի ռեստարտը")) return;
-    const body = `<div class="notice-box" style="border-color:rgba(225,29,72,0.35);background:rgba(225,29,72,0.06)">${icon("alert-triangle")}<span><strong>Ուշադրություն՝ ԿԱՅՔԻ ԼԻԱՐԺԵՔ ՌԵՍՏԱՐՏ։</strong> Այս գործողությունը կջնջի բոլոր տվյալները (ապրանքներ, հաճախորդներ, պատվերներ, պարտքեր, պատմություն) և բոլոր ադմինների հաշիվները։ Ռեստարտից հետո համակարգ կմտնի միայն Մայր ադմինը, որից հետո նորից կավելացնեք ադմիններին։</span></div>
-      <div class="form-field" style="margin-top:16px">
-        <label for="restart-confirm-word">Հաստատելու համար գրեք՝ <strong>ՌԵՍՏԱՐՏ</strong></label>
-        <input id="restart-confirm-word" type="text" autocomplete="off" placeholder="Գրեք ՌԵՍՏԱՐՏ">
-      </div>`;
-    const footer = `${cancelBtn}<button type="button" id="confirm-site-restart-btn" class="button button-danger">${icon("refresh-cw")} Հաստատել կայքի ռեստարտը</button>`;
-
-    openModal({
-      title: "Կայքի ռեստարտ",
-      subtitle: "Բոլոր տվյալների և ադմինների լիակատար մաքրում",
-      ico: "alert-triangle",
-      body,
-      footer,
-      medium: true,
-    });
-
-    $("confirm-site-restart-btn")?.addEventListener("click", () => {
-      const typed = String($("restart-confirm-word")?.value || "").trim();
-      if (typed !== "ՌԵՍՏԱՐՏ") {
-        return toast("Հաստատելու համար ճշգրիտ գրեք «ՌԵՍՏԱՐՏ»։", "error");
-      }
-      if (
-        !window.confirm(
-          "Վստա՞հ եք, որ ցանկանում եք ջնջել բոլոր տվյալները և ադմիններին ու կատարել կայքի ռեստարտ։",
-        )
-      ) {
-        return;
-      }
-      runFullSiteRestart();
-    });
-  }
-
-  function openAdminsManagerModal() {
-    if (!requireMasterAdmin("Ադմինների կառավարումը")) return;
-    const list = readRawAccounts();
-    const rowsHtml = list
-      .map((a) => {
-        const isCurrent = signedInAdmin?.id === a.id;
-        const isMaster = a.role === "master";
-        const canDelete = !isMaster && !isCurrent && list.length > 1;
-        return `<div class="history-row"><div><strong>${esc(a.name)}</strong><span>${esc(roleLabel(a.role))} · ID՝ ${esc(a.id)}</span></div><div>${canDelete ? `<button type="button" class="button button-delete-product table-button" data-remove-admin-id="${esc(a.id)}">${icon("trash")} Հեռացնել</button>` : `<span class="status-pill ok">${isMaster ? "Մայր ադմին" : "Ակտիվ"}</span>`}</div></div>`;
-      })
-      .join("");
-
-    const restartSection = `<div style="margin-top:24px;padding-top:18px;border-top:1px dashed rgba(225,29,72,0.35)">
-      <div class="form-section-label" style="color:#be123c">ՎՏԱՆԳԱՎՈՐ ԳՈՐԾՈՂՈՒԹՅՈՒՆ · ԿԱՅՔԻ ՌԵՍՏԱՐՏ</div>
-      <p style="margin:6px 0 12px;font-size:13px;color:var(--muted,#64748b)">Ջնջում է բոլոր տվյալները (ապրանքներ, հաճախորդներ, պատվերներ, պարտքեր) և բոլոր ադմիններին։ Ռեստարտից հետո մուտք է գործում միայն Մայր ադմինը, որպեսզի նորից ավելացնեք ադմիններին։</p>
-      <button type="button" id="open-site-restart-btn" class="button button-delete-product">${icon("refresh-cw")} Կայքի ռեստարտ</button>
-    </div>`;
-
-    const body = `<div class="notice-box">${icon("info")} <strong>Մայր ադմինը</strong> կարող է ավելացնել և ջնջել ապրանքներ, հաճախորդներ ու փոքր ադմիններ։ <strong>Փոքր ադմինները</strong> կարող են միայն գրանցել պատվերներ, մարել պարտքեր և դիտել ցանկերը։</div>
-      <div class="history-title" style="margin-top:16px">Գործող ադմիններ (${list.length})</div>
-      ${rowsHtml}
-      <form id="manage-add-admin-form" style="margin-top:20px" autocomplete="off">
-        <div class="form-section-label">ԱՎԵԼԱՑՆԵԼ ՓՈՔՐ ԱԴՄԻՆ (ՕՊԵՐԱՏՈՐ)</div>
-        <div class="form-grid">
-          <div class="form-field">
-            <label for="new-admin-name">Անուն <span class="required">*</span></label>
-            <input id="new-admin-name" maxlength="60" placeholder="Օր.՝ Վաճառող 1 / Արամ" required>
-          </div>
-          <div class="form-field">
-            <label for="new-admin-pin">Անձնական կոդ (6–32 թվանշան) <span class="required">*</span></label>
-            <input id="new-admin-pin" type="password" inputmode="numeric" minlength="6" maxlength="32" pattern="[0-9]{6,32}" placeholder="Միայն թվեր" required autocomplete="new-password">
-          </div>
-        </div>
-        <div style="margin-top:14px;display:flex;justify-content:flex-end">
-          <button type="submit" class="button button-primary">${icon("user-plus")} Ավելացնել փոքր ադմին</button>
-        </div>
-      </form>
-      ${restartSection}`;
-
-    openModal({
-      title: "Ադմինների կառավարում",
-      subtitle: "Մայր ադմինը կառավարում է փոքր ադմինների մուտքը",
-      ico: "users",
-      body,
-      footer: cancelBtn,
-      medium: true,
-    });
-
-    $("open-site-restart-btn")?.addEventListener(
-      "click",
-      openSiteRestartConfirmModal,
-    );
-
-    $("manage-add-admin-form")?.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const name = $("new-admin-name").value.trim();
-      const pin = $("new-admin-pin").value;
-      if (name.length < 2) return toast("Նշեք ադմինի անունը։", "error");
-      if (!/^\d{6,32}$/.test(pin))
-        return toast("Կոդը պետք է լինի 6–32 թվանշան։", "error");
-
-      const current = readRawAccounts();
-      for (const acc of current) {
-        if ((await secureHash(pin, acc.salt)) === acc.hash) {
-          return toast(
-            "Այս կոդն արդեն օգտագործվում է մեկ այլ ադմինի կողմից։",
-            "error",
-          );
-        }
-      }
-
-      const salt = randomSalt();
-      const hash = await secureHash(pin, salt);
-      const now = new Date().toISOString();
-      const newId = `admin-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
-      const next = [
-        ...current,
-        {
-          id: newId,
-          name,
-          role: "operator",
-          salt,
-          hash,
-          createdAt: now,
-          updatedAt: now,
-        },
-      ];
-      localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(next));
-
-      saveChanges(() => {
-        syncAdminsMetaToState();
-      }, `«${name}» փոքր ադմինն ավելացվեց և ուղարկվեց Google Sheets։`);
-      openAdminsManagerModal();
-    });
-
-    $("modal-root")
-      .querySelectorAll("[data-remove-admin-id]")
-      .forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const targetId = btn.dataset.removeAdminId;
-          const current = readRawAccounts();
-          const target = current.find((a) => a.id === targetId);
-          if (!target) return;
-          if (target.role === "master")
-            return toast("Մայր ադմինին հնարավոր չէ հեռացնել։", "error");
-          if (signedInAdmin?.id === targetId)
-            return toast("Չեք կարող ջնջել ընթացիկ ակտիվ ադմինին։", "error");
-
-          const next = current.filter((a) => a.id !== targetId);
-          localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(next));
-          localStorage.removeItem(adminStorageKey(targetId));
-
-          saveChanges(() => {
-            syncAdminsMetaToState();
-          }, `«${target.name}» փոքր ադմինը հեռացվեց և ուղարկվեց Google Sheets։`);
-          openAdminsManagerModal();
-        });
-      });
-  }
-
-  function ensureManageAdminsButton() {
-    const logoutBtn = $("logout-admin");
-    const existing = $("manage-admins-btn");
-    if (!isMasterAdmin()) {
-      existing?.remove();
-      return;
-    }
-    if (!logoutBtn || existing) return;
-    const btn = document.createElement("button");
-    btn.id = "manage-admins-btn";
-    btn.type = "button";
-    btn.className = "button button-secondary";
-    btn.style.marginRight = "8px";
-    btn.innerHTML = `${icon("users", 16)} Ադմիններ`;
-    btn.addEventListener("click", openAdminsManagerModal);
-    logoutBtn.parentElement?.insertBefore(btn, logoutBtn);
-  }
-
-  function setupJuniorRowMarkup(index) {
-    return `<div class="auth-setup-group" data-junior-row="${index}">
-      <div style="display:flex;justify-content:space-between;align-items:center">
-        <span class="auth-account-number">Փոքր ադմին ${index} (միայն պատվեր և պարտքեր)</span>
-        <button type="button" class="button button-ghost" data-remove-junior-row="${index}" style="padding:4px 8px;font-size:12px">Հեռացնել</button>
-      </div>
-      <label class="auth-label" for="auth-junior-name-${index}">Անուն</label>
-      <input id="auth-junior-name-${index}" class="auth-input auth-junior-name" maxlength="60" value="Վաճառող ${index}" required>
-      <label class="auth-label" for="auth-junior-pin-${index}">Անձնական կոդ (առնվազն 6 նիշ)</label>
-      <input id="auth-junior-pin-${index}" class="auth-input auth-junior-pin" type="password" inputmode="numeric" minlength="6" maxlength="32" pattern="[0-9]{6,32}" placeholder="Միայն թվեր" required autocomplete="new-password">
-    </div>`;
   }
 
   function authScreen() {
