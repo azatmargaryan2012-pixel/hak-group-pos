@@ -1,5 +1,5 @@
 /* ================================================================
-   Hak Group POS — մաքուր JavaScript, առանց framework-ների
+   HAKK GROUP POS — մաքուր JavaScript, առանց framework-ների
    Տվյալները պահվում են localStorage-ում. ցուցադրական համակարգ է։
    ================================================================ */
 (() => {
@@ -610,7 +610,7 @@
             : {},
       };
     } catch (e) {
-      console.warn("Hak Group: պահպանված տվյալները հնարավոր չէ կարդալ:", e);
+      console.warn("HAKK GROUP: պահպանված տվյալները հնարավոր չէ կարդալ:", e);
       return emptyState();
     }
   }
@@ -2975,7 +2975,7 @@
     const data = { ...state, exportedAt: new Date().toISOString() };
     downloadBlob(
       JSON.stringify(data, null, 2),
-      `Hak Group-backup-${fileDate()}.json`,
+      `HAKK GROUP-backup-${fileDate()}.json`,
       "application/json;charset=utf-8",
     );
     toast("Տվյալների պահուստային ֆայլը պատրաստ է։");
@@ -3015,7 +3015,7 @@
       [headers, ...rows].map((row) => row.map(csvCell).join(";")).join("\r\n");
     downloadBlob(
       content,
-      `Hak Group-orders-${fileDate()}.csv`,
+      `HAKK GROUP-orders-${fileDate()}.csv`,
       "text/csv;charset=utf-8",
     );
     toast("Պատվերների CSV աղյուսակը պատրաստ է։");
@@ -3028,7 +3028,7 @@
       !Array.isArray(input.customers) ||
       !Array.isArray(input.orders)
     )
-      throw new Error("Ֆայլը Hak Group պահուստ չէ։");
+      throw new Error("Ֆայլը HAKK GROUP պահուստ չէ։");
     if (
       input.products.length > 10000 ||
       input.customers.length > 10000 ||
@@ -3837,7 +3837,7 @@
     STORAGE_KEY = null;
     const accounts = getAccounts();
     authRoot.classList.remove("hidden");
-    authRoot.innerHTML = `<div class="auth-card"><div class="auth-logo">◆ <b>HAK <span>GROUP</span></b></div><div class="auth-eyebrow">ՄԱՅՐ ԱԴՄԻՆ ԵՎ ՓՈՔՐ ԱԴՄԻՆՆԵՐ</div><h1>${accounts ? "Մուտք համակարգ" : "Ստեղծել Մայր ադմին"}</h1><p>${accounts ? "Ընտրեք ձեր հաշիվը և մուտքագրեք ձեր անձնական կոդը։" : "Սկզբում ստեղծվում է Մայր ադմինը (լիարժեք իրավունքներով), որից հետո կարող եք ավելացնել փոքր ադմիններ։"}</p><form id="auth-form" autocomplete="off">${accounts ? `<label class="auth-label" for="auth-account">Ընտրեք հաշիվը</label><select id="auth-account" class="auth-input">${accounts.map((a) => `<option value="${esc(a.id)}">${esc(a.name)} · ${a.role === "master" ? "Մայր ադմին" : "Փոքր ադմին"}</option>`).join("")}</select><label class="auth-label" for="auth-pin">Մուտքի կոդ</label><input id="auth-pin" class="auth-input" type="password" inputmode="numeric" minlength="6" maxlength="32" placeholder="Մուտքագրեք ձեր կոդը" required autocomplete="off">` : `<div class="auth-setup-group"><span class="auth-account-number">Մայր ադմին (Լիարժեք կառավարում)</span><label class="auth-label" for="auth-master-name">Անուն</label><input id="auth-master-name" class="auth-input" maxlength="60" value="Մայր ադմին" required><label class="auth-label" for="auth-master-pin">Անձնական կոդ (առնվազն 6 նիշ)</label><input id="auth-master-pin" class="auth-input" type="password" inputmode="numeric" minlength="6" maxlength="32" pattern="[0-9]{6,32}" placeholder="Միայն թվեր" required autocomplete="new-password"></div><div id="setup-juniors-list"></div><button type="button" id="add-setup-junior-btn" class="button button-secondary" style="width:100%;margin-bottom:12px">+ Ավելացնել փոքր ադմին (ըստ ցանկության)</button>`}<p id="auth-error" class="auth-error" role="alert" hidden></p><button class="auth-submit" type="submit">${accounts ? "Մուտք գործել" : "Ստեղծել Մայր ադմին"}</button></form><div class="auth-foot">Մայր ադմինը կարող է հետո ավելացնել կամ հեռացնել փոքր ադմիններին։</div></div>`;
+    authRoot.innerHTML = `<div class="auth-card"><div class="auth-logo">◆ <b>HAKK <span>GROUP</span></b></div><div class="auth-eyebrow">ՄԱՅՐ ԱԴՄԻՆ ԵՎ ՓՈՔՐ ԱԴՄԻՆՆԵՐ</div><h1>${accounts ? "Մուտք համակարգ" : "Ստեղծել Մայր ադմին"}</h1><p>${accounts ? "Ընտրեք ձեր հաշիվը և մուտքագրեք ձեր անձնական կոդը։" : "Սկզբում ստեղծվում է Մայր ադմինը (լիարժեք իրավունքներով), որից հետո կարող եք ավելացնել փոքր ադմիններ։"}</p><form id="auth-form" autocomplete="off">${accounts ? `<label class="auth-label" for="auth-account">Ընտրեք հաշիվը</label><select id="auth-account" class="auth-input">${accounts.map((a) => `<option value="${esc(a.id)}">${esc(a.name)} · ${a.role === "master" ? "Մայր ադմին" : "Փոքր ադմին"}</option>`).join("")}</select><label class="auth-label" for="auth-pin">Մուտքի կոդ</label><input id="auth-pin" class="auth-input" type="password" inputmode="numeric" minlength="6" maxlength="32" placeholder="Մուտքագրեք ձեր կոդը" required autocomplete="off">` : `<div class="auth-setup-group"><span class="auth-account-number">Մայր ադմին (Լիարժեք կառավարում)</span><label class="auth-label" for="auth-master-name">Անուն</label><input id="auth-master-name" class="auth-input" maxlength="60" value="Մայր ադմին" required><label class="auth-label" for="auth-master-pin">Անձնական կոդ (առնվազն 6 նիշ)</label><input id="auth-master-pin" class="auth-input" type="password" inputmode="numeric" minlength="6" maxlength="32" pattern="[0-9]{6,32}" placeholder="Միայն թվեր" required autocomplete="new-password"></div><div id="setup-juniors-list"></div><button type="button" id="add-setup-junior-btn" class="button button-secondary" style="width:100%;margin-bottom:12px">+ Ավելացնել փոքր ադմին (ըստ ցանկության)</button>`}<p id="auth-error" class="auth-error" role="alert" hidden></p><button class="auth-submit" type="submit">${accounts ? "Մուտք գործել" : "Ստեղծել Մայր ադմին"}</button></form><div class="auth-foot">Մայր ադմինը կարող է հետո ավելացնել կամ հեռացնել փոքր ադմիններին։</div></div>`;
 
     if (!accounts) {
       let juniorCounter = 0;
