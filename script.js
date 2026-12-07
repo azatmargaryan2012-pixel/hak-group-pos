@@ -4510,4 +4510,205 @@
     ensureManageAdminsButtonV6();
   }, 500);
 
+
+  function triggerLogoutV6() {
+    const root = document.getElementById("modal-root");
+    if (root) {
+      root.classList.remove("open");
+      root.innerHTML = "";
+    }
+    if (typeof closeModal === "function") {
+      try { closeModal(); } catch (_) {}
+    }
+    if (typeof authScreen === "function") {
+      try { authScreen(); } catch (_) {}
+    }
+    const authRoot = document.getElementById("auth-root");
+    if (authRoot) authRoot.classList.remove("hidden");
+    document.body.classList.add("auth-locked");
+  }
+
+  function openManageAdminsModalV6() {
+    const root = document.getElementById("modal-root");
+    if (!root) return;
+    const accs = typeof readLocalAccountsV6 === "function" ? readLocalAccountsV6() : [];
+    const curAdmin = typeof signedInAdmin !== "undefined" ? signedInAdmin : null;
+    const isMaster = Boolean(curAdmin && curAdmin.role === "master");
+
+    const rowsHtml = accs.length
+      ? accs.map((a) => `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border:1px solid rgba(148,163,184,0.18);background:rgba(15,23,42,0.45);border-radius:12px;margin-bottom:10px;">
+            <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+              <div style="width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:700;background:rgba(59,130,246,0.18);color:#93c5fd;flex-shrink:0;">
+                ${String(a.name || a.id || "Ա").trim().charAt(0).toUpperCase()}
+              </div>
+              <div style="min-width:0;">
+                <div style="font-weight:600;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${a.name || a.id}</div>
+                <div style="font-size:12px;color:#94a3b8;margin-top:2px;">${a.role === "master" ? "Մայր ադմին · Լիարժեք հասանելիություն" : "Փոքր ադմին · Աշխատանքային հաշիվ"}</div>
+              </div>
+            </div>
+            ${isMaster && a.role !== "master"
+              ? `<button type="button" class="button button-secondary small-button" data-del-admin-v6="${a.id}" style="border-color:rgba(248,113,113,0.35);color:#fca5a5;">Ջնջել</button>`
+              : `<span style="font-size:11px;padding:4px 9px;border-radius:999px;background:rgba(148,163,184,0.12);color:#cbd5e1;">${a.role === "master" ? "Հիմնական" : "Ակտիվ"}</span>`}
+          </div>
+        `).join("")
+      : `<div style="padding:16px;border-radius:12px;background:rgba(15,23,42,0.35);color:#94a3b8;text-align:center;">Ադմինների հաշիվներ դեռ չեն գրանցվել։</div>`;
+
+    root.innerHTML = `
+      <div class="modal-backdrop" data-close-admins-v6="1" style="backdrop-filter:blur(6px);">
+        <div class="modal-card" onclick="event.stopPropagation()" style="max-width:560px;width:100%;border-radius:18px;border:1px solid rgba(148,163,184,0.2);box-shadow:0 24px 60px rgba(0,0,0,0.45);overflow:hidden;">
+          <div class="modal-header" style="padding:18px 22px;border-bottom:1px solid rgba(148,163,184,0.14);display:flex;align-items:center;justify-content:space-between;gap:12px;">
+            <div>
+              <h3 style="margin:0;font-size:18px;">Ադմինների կառավարման վահանակ</h3>
+              <div style="font-size:12px;opacity:0.75;margin-top:3px;">Հաշիվների կառավարում, մուտքի իրավունքներ և համակարգի ռեստարտ</div>
+            </div>
+            <button type="button" class="icon-button" data-close-admins-v6="1" aria-label="Փակել" style="border-radius:10px;">✕</button>
+          </div>
+          <div class="modal-body" style="padding:20px 22px;display:grid;gap:18px;max-height:78vh;overflow-y:auto;">
+            <div>
+              <div style="font-size:12px;font-weight:700;letter-spacing:0.05em;text-transform:uppercase;opacity:0.7;margin-bottom:10px;">Ակտիվ ադմիններ (${accs.length})</div>
+              <div>${rowsHtml}</div>
+            </div>
+
+            ${isMaster ? `
+              <form id="v6-add-subadmin-form" style="display:grid;gap:12px;padding:16px;border-radius:14px;border:1px solid rgba(148,163,184,0.16);background:rgba(30,41,59,0.45);">
+                <div style="font-weight:600;font-size:14px;">+ Ավելացնել նոր Փոքր ադմին</div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                  <input id="v6-subadmin-name" type="text" class="field-input" placeholder="Անունը / Ազգանունը" required>
+                  <input id="v6-subadmin-pin" type="password" class="field-input" placeholder="PIN կոդ (մին. 4 նիշ)" minlength="4" required>
+                </div>
+                <button type="submit" class="button button-primary" style="justify-self:start;">Ստեղծել Փոքր ադմին</button>
+              </form>
+
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;padding:16px;border-radius:14px;border:1px solid rgba(248,113,113,0.32);background:rgba(127,29,29,0.18);">
+                <div>
+                  <div style="font-weight:700;color:#fca5a5;font-size:14px;">Լիարժեք ռեստարտ (Full Site Restart)</div>
+                  <div style="font-size:12px;opacity:0.82;margin-top:3px;">Ջնջում է տեղական և ամպային բոլոր տվյալները (ապրանքներ, հաճախորդներ, պատվերներ, հաշիվներ) և սկսում մաքուր վիճակից։</div>
+                </div>
+                <button type="button" id="v6-panel-full-restart-btn" class="button button-secondary small-button" style="border-color:rgba(248,113,113,0.5);color:#fecaca;background:rgba(220,38,38,0.22);white-space:nowrap;">Կատարել ռեստարտ</button>
+              </div>
+            ` : `
+              <div style="padding:14px;border-radius:12px;border:1px solid rgba(148,163,184,0.16);background:rgba(30,41,59,0.35);font-size:13px;opacity:0.85;">
+                Դուք մուտք եք գործել որպես <strong>Փոքր ադմին</strong>։ Նոր ադմիններ ստեղծելու, ջնջելու և համակարգի լիարժեք ռեստարտ կատարելու հնարավորությունը հասանելի է միայն Մայր ադմինին։
+              </div>
+            `}
+          </div>
+        </div>
+      </div>
+    `;
+    root.classList.add("open");
+
+    root.querySelectorAll("[data-close-admins-v6]").forEach((el) => {
+      el.addEventListener("click", () => {
+        root.classList.remove("open");
+        root.innerHTML = "";
+      });
+    });
+
+    root.querySelectorAll("[data-del-admin-v6]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (!isMaster) return;
+        const targetId = btn.getAttribute("data-del-admin-v6");
+        const nextList = accs.filter((x) => x.id !== targetId);
+        if (typeof writeLocalAccountsV6 === "function") writeLocalAccountsV6(nextList);
+        if (typeof ACCOUNTS_KEY !== "undefined") {
+          try { localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(nextList)); } catch (_) {}
+        }
+        if (typeof syncAccountsAndStateNowV6 === "function") syncAccountsAndStateNowV6();
+        openManageAdminsModalV6();
+      });
+    });
+
+    const form = root.querySelector("#v6-add-subadmin-form");
+    if (form && isMaster) {
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const nameEl = root.querySelector("#v6-subadmin-name");
+        const pinEl = root.querySelector("#v6-subadmin-pin");
+        const name = (nameEl && nameEl.value || "").trim();
+        const pin = (pinEl && pinEl.value || "").trim();
+        if (!name || pin.length < 4) return;
+        const salt = typeof randomSalt === "function" ? randomSalt() : String(Date.now());
+        const hash = typeof secureHash === "function" ? await secureHash(pin, salt) : pin;
+        const newAcct = {
+          id: "admin_" + Date.now().toString(36),
+          name,
+          role: "sub",
+          salt,
+          hash,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString()
+        };
+        const nextList = [...accs, newAcct];
+        if (typeof writeLocalAccountsV6 === "function") writeLocalAccountsV6(nextList);
+        if (typeof ACCOUNTS_KEY !== "undefined") {
+          try { localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(nextList)); } catch (_) {}
+        }
+        if (typeof syncAccountsAndStateNowV6 === "function") await syncAccountsAndStateNowV6();
+        openManageAdminsModalV6();
+      });
+    }
+
+    const restartBtn = root.querySelector("#v6-panel-full-restart-btn");
+    if (restartBtn && isMaster) {
+      restartBtn.addEventListener("click", async () => {
+        const ok = window.confirm("Ուշադրություն․ կատարվելու է համակարգի լիարժեք ռեստարտ և բոլոր տվյալների ջնջում։ Շարունակե՞լ։");
+        if (!ok) return;
+        restartBtn.disabled = true;
+        restartBtn.textContent = "Կատարվում է...";
+        try {
+          if (typeof runFullSiteRestart === "function") {
+            await runFullSiteRestart();
+          } else {
+            localStorage.clear();
+            sessionStorage.clear();
+            location.reload();
+          }
+        } catch (_) {
+          localStorage.clear();
+          sessionStorage.clear();
+          location.reload();
+        }
+      });
+    }
+  }
+
+  function applyAdminAndLogoutLayoutV6() {
+    const foot = document.querySelector(".sidebar-foot");
+    if (foot && foot.parentElement) {
+      let btn = document.getElementById("v6-manage-admins-btn");
+      if (!btn) {
+        btn = document.createElement("button");
+        btn.id = "v6-manage-admins-btn";
+        btn.type = "button";
+        btn.className = "nav-item";
+        btn.style.margin = "0 12px 8px";
+        btn.innerHTML = `<span>👥</span><span>Ադմինների վահանակ</span>`;
+        btn.addEventListener("click", openManageAdminsModalV6);
+        foot.parentElement.insertBefore(btn, foot);
+      }
+      btn.style.display = "";
+    }
+
+    const oldTopAdminsBtn = document.getElementById("v6-manage-admins-topbar-btn");
+    if (oldTopAdminsBtn && oldTopAdminsBtn.parentElement) {
+      oldTopAdminsBtn.parentElement.removeChild(oldTopAdminsBtn);
+    }
+
+    const topActions = document.querySelector(".topbar-actions");
+    if (topActions && !document.getElementById("v6-topbar-logout-btn")) {
+      const logoutBtn = document.createElement("button");
+      logoutBtn.id = "v6-topbar-logout-btn";
+      logoutBtn.type = "button";
+      logoutBtn.className = "button button-secondary small-button";
+      logoutBtn.textContent = "Դուրս գալ";
+      logoutBtn.addEventListener("click", triggerLogoutV6);
+      topActions.insertBefore(logoutBtn, topActions.firstChild);
+    }
+  }
+
+  setInterval(() => {
+    applyAdminAndLogoutLayoutV6();
+  }, 500);
+
 })();
