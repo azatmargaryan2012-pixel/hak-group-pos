@@ -3919,6 +3919,18 @@
       const remoteUpdatedAt = (data.state && (data.state.updatedAt || data.state.lastResetAt)) || data.updatedAt || "";
       const remoteTs = remoteUpdatedAt ? Date.parse(remoteUpdatedAt) : 0;
       if (resetTs && (!remoteTs || remoteTs <= resetTs)) {
+        const wiped = typeof emptyState === "function" ? emptyState() : { version: 1, products: [], customers: [], orders: [], stockMovements: [], activities: [], admins: [], drafts: {}, activeCustomerId: null };
+        wiped.updatedAt = lastResetAt;
+        wiped.lastResetAt = lastResetAt;
+        const wipedSerialized = JSON.stringify(wiped);
+        try { localStorage.setItem(SHARED_DATA_KEY, wipedSerialized); } catch (_) {}
+        try { localStorage.setItem(SHARED_STATE_KEY_V6, wipedSerialized); } catch (_) {}
+        if (STORAGE_KEY) {
+          try { localStorage.setItem(STORAGE_KEY, wipedSerialized); } catch (_) {}
+        }
+        if (typeof state !== "undefined") {
+          state = wiped;
+        }
         if (typeof syncAccountsAndStateNowV6 === "function") {
           try { await syncAccountsAndStateNowV6(); } catch (_) {}
         }
