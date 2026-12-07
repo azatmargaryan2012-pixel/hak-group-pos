@@ -3723,8 +3723,14 @@
           }
         }
 
-        if (changed && typeof renderAll === "function" && signedInAdmin) {
-          renderAll();
+        if (changed && signedInAdmin) {
+          try { if (typeof renderAll === "function") renderAll(); } catch (_) {}
+          const activeNav = document.querySelector(".nav-item.active, [data-view].active, .sidebar button.active");
+          if (activeNav && !activeNav.dataset.syncReclicking) {
+            activeNav.dataset.syncReclicking = "1";
+            try { activeNav.click(); } catch (_) {}
+            setTimeout(() => { delete activeNav.dataset.syncReclicking; }, 300);
+          }
         }
         return { ok: true, changed };
       } catch (_) {
@@ -3860,5 +3866,22 @@
       triggerImmediateCloudPush();
     }, 450);
   }, true);
+
+
+  // FORCE_UI_REFRESH_ON_PULL_V5
+  window.forcePullCloud = async function () {
+    if (typeof pullFromCloud === "function") {
+      const r = await pullFromCloud({ forceApply: true });
+      try {
+        if (typeof renderAll === "function") renderAll();
+      } catch (_) {}
+      const activeNav = document.querySelector(".nav-item.active, [data-view].active, .sidebar button.active");
+      if (activeNav) {
+        try { activeNav.click(); } catch (_) {}
+      }
+      return r;
+    }
+    return null;
+  };
 
 })();
