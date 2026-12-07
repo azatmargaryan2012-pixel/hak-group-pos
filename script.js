@@ -2961,6 +2961,9 @@
       localStorage.setItem(STORAGE_KEY, emptySerialized);
       const sharedKey = typeof SHARED_STATE_KEY_V6 !== "undefined" ? SHARED_STATE_KEY_V6 : "hak_group_pos_shared_state_v1";
       localStorage.setItem(sharedKey, emptySerialized);
+      if (typeof SHARED_DATA_KEY !== "undefined" && SHARED_DATA_KEY) {
+        localStorage.setItem(SHARED_DATA_KEY, emptySerialized);
+      }
       localStorage.setItem("hak_group_pos_last_reset_at", nowIso);
 
       const keysToRemove = [];
@@ -4090,7 +4093,12 @@
             remoteOrders.length !== localOrders.length ||
             JSON.stringify(remoteProducts.map((p) => p.id)) !== JSON.stringify(localProducts.map((p) => p.id));
 
-          if (forceApply || !localState || remoteTime >= localTime || hasDifferentCatalog) {
+          const effectiveResetTs = Math.max(
+        resetTs || 0,
+        localState && localState.lastResetAt ? Date.parse(localState.lastResetAt) || 0 : 0
+      );
+      const isStaleComparedToReset = Boolean(effectiveResetTs && remoteTime <= effectiveResetTs);
+      if (!isStaleComparedToReset && (forceApply || !localState || remoteTime >= localTime || hasDifferentCatalog)) {
             const serializedRemote = JSON.stringify(remoteNormalized);
             try { localStorage.setItem(SHARED_DATA_KEY, serializedRemote); } catch (_) {}
             if (STORAGE_KEY) {
